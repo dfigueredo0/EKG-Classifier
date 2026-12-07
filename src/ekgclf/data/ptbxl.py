@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import ast
 import logging
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -53,7 +53,7 @@ def _load_ptbxl_metadata(root: Path) -> pd.DataFrame:
         def _to_superclasses(d: dict) -> list[str]:
             if not isinstance(d, dict):
                 return []
-            return sorted({diag_map.get(code) for code in d.keys() if diag_map.get(code) is not None})
+            return sorted({diag_map.get(code) for code in d if diag_map.get(code) is not None})
 
         df_meta["diagnostic_superclass"] = df_meta["scp_codes"].apply(_to_superclasses)
     else:
@@ -61,7 +61,7 @@ def _load_ptbxl_metadata(root: Path) -> pd.DataFrame:
 
     return df_meta
 
-def read_wfdb_record(path_prefix: Path) -> Tuple[np.ndarray, int, List[str]]:
+def read_wfdb_record(path_prefix: Path) -> tuple[np.ndarray, int, list[str]]:
     """
     Read a WFDB record via its prefix (no extension).
     Returns: (signals [T, C], fs, lead_names)
@@ -109,7 +109,7 @@ def iter_ptbxl(
         rec_path = root / row[fn_col]
         try:
             sig, fs, leads = read_wfdb_record(rec_path)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 -- one unreadable record must be skipped, not abort the whole build
             LOGGER.warning("Skipping %s due to %s", rec_path, e)
             continue
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional
 
 import numpy as np
 import torch
@@ -23,10 +22,10 @@ _NUMPY_SAFE_GLOBALS = [
 class InferenceResult:
     probs: np.ndarray  # [B, L]
     abstain: np.ndarray  # [B]
-    lead_summary: Optional[List[float]] = None
+    lead_summary: list[float] | None = None
 
 class InferenceEngine:
-    def __init__(self, ckpt_path: str = "checkpoints/best.pt", device: Optional[str] = None, threshold: float = 0.5):
+    def __init__(self, ckpt_path: str = "checkpoints/best.pt", device: str | None = None, threshold: float = 0.5):
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         torch.serialization.add_safe_globals(_NUMPY_SAFE_GLOBALS)
         ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)

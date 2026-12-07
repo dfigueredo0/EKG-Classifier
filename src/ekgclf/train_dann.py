@@ -3,33 +3,32 @@ from __future__ import annotations
 import json as _json
 import logging
 from pathlib import Path
-from typing import List, Dict, Tuple
 
-import hydra, torch
-import torch.nn as nn
+import hydra
 import matplotlib
+import torch
+from torch import nn
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader, Dataset
 
+from ekgclf.data.splitter import load_index, split_index
 from ekgclf.metrics import auroc_per_label
+from ekgclf.models.domain_adapt import DomainAdaptationModel, DomainAdversarialNN
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.models.losses import BCEWithLogitsSmooth, FocalLossMultiLabel
 from ekgclf.models.resnet1d import ResNet1D
-from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
-from ekgclf.settings import ModelConfig, TrainConfig, setup_logging
+from ekgclf.settings import ModelConfig, setup_logging
 from ekgclf.tracking import log_dict, start_run
-from ekgclf.data.splitter import load_index, split_index
-from ekgclf.utils.data_utils import make_class_balanced_sampler
 
 LOGGER = logging.getLogger("ekgclf.train_dann")
 
 class EKGDomainDataset(Dataset):
-    def __init__(self, index: List[Dict], labels_map: Dict[str, int]):
+    def __init__(self, index: list[dict], labels_map: dict[str, int]):
         self.index = index
         self.labels_map = labels_map
         self.num_labels = len(labels_map)
@@ -37,7 +36,7 @@ class EKGDomainDataset(Dataset):
     def __len__(self):
         return len(self.index)
     
-    def __getitem__(self, i: int) -> Tuple[torch.Tensor, torch.Tensor]:
+    def __getitem__(self, i: int) -> tuple[torch.Tensor, torch.Tensor]:
         meta = self.index[i]
         npz = np.load(meta['npz'])
         x = npz['signals']
@@ -55,23 +54,15 @@ class EKGDomainDataset(Dataset):
         return x, y, d
     
 def _has_torch_cuda() -> bool:
-    try:
-        import torch
-        return torch.cuda.is_available()
-    except Exception:
-        return False
+    return torch.cuda.is_available()
 
 def setup_accelerator(cfg):
-    use_amp_flag = bool(getattr(cfg, "trainer", None) and getattr(cfg.trainer, "amp", False))
     if _has_torch_cuda():
         device = torch.device("cuda")
         torch.backends.cudnn.benchmark = True
-        try:
-            torch.set_float32_matmul_precision("high")
-            torch.backends.cuda.matmul.allow_tf32 = True
-            torch.backends.cudnn.allow_tf32 = True
-        except Exception:
-            pass
+        torch.set_float32_matmul_precision("high")
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
         use_amp = bool(cfg.trainer.amp and torch.cuda.is_available())
         scaler = torch.amp.GradScaler(enabled=use_amp)
         autocast_ctx = torch.amp.autocast(device_type="cuda", enabled=use_amp)
@@ -121,7 +112,7 @@ def compute_class_weights(index: list[dict], labels_map: dict[str, int]) -> torc
     return torch.tensor(weights, dtype=torch.float32)
 
 def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True, num_workers=8):
-    common = dict(num_workers=num_workers, pin_memory=pin, drop_last=False)
+    common = {"num_workers": num_workers, "pin_memory": pin, "drop_last": False}
     if num_workers > 0:
         # Only valid with worker processes; DataLoader rejects them when num_workers=0.
         common.update(persistent_workers=True, prefetch_factor=4)
@@ -137,7 +128,7 @@ def grl_lambda(epoch, total_epochs, gamma=10.0, max_lambda=1.0):
 
 @hydra.main(version_base=None, config_path="../../configs", config_name="train_dann")
 def main(cfg: DictConfig):
-    from ekgclf.settings import load_yaml, DataConfig, ModelConfig
+    from ekgclf.settings import DataConfig, ModelConfig, load_yaml
 
     CFG_ROOT = Path(get_original_cwd())
     setup_logging(CFG_ROOT / "configs" / "logging.yaml")

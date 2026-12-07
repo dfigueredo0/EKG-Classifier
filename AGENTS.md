@@ -2,7 +2,7 @@
 
 Multi-label ECG classification (PTB-XL, MIT-BIH) with a domain-adversarial ResNet1D. Python 3.11; package `ekgclf` under `src/`; tests under `tests/` use synthetic data, never the datasets.
 
-- Gate: `harness run` runs `.talos/checks.yaml` (`test`: pytest; `lint`: `ruff check .`, ungated until the code is lint-clean). Green before you hand back; the `harness` skill says how to read the verdict.
+- Gate: `harness run` runs `.talos/checks.yaml` (`test`: pytest; `lint`: `ruff check .`; both gated). Green before you hand back; the `harness` skill says how to read the verdict.
 - Environment: the Talos sandbox has torch (CPU) and the dependencies in a venv on `PATH`; `uv pip install -e .` picks up a dependency you add to `pyproject.toml`; re-run `uv lock` and commit `uv.lock` when you do. On the host: `uv sync` (torch CPU build and dev tools included).
 - Branches: GitFlow. Production branch `main`, integration branch `development`; cut `feature/<n>-<slug>` from `development`, PR into `development`.
 - Work: GitHub issues; `ready-for-agent` ones are run by Talos (`.talos/run.yaml`).

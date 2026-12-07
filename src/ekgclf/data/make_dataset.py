@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-import argparse, json, yaml, logging
+import argparse
+import json
+import logging
 from pathlib import Path
-from typing import Dict, List
 
 import numpy as np
+import yaml
 
+from ekgclf.data.mitbih import PTBXL_ORDER, iter_mitbih
 from ekgclf.data.ptbxl import iter_ptbxl
-from ekgclf.data.mitbih import iter_mitbih, PTBXL_ORDER
 from ekgclf.data.transforms import bandpass, ensure_leads, resample, zscore
 
 logging.basicConfig(level=logging.INFO)
@@ -44,9 +46,7 @@ def _lift_mitbih_to_required(rec: dict, cfg: dict) -> dict:
     MIT-BIH records provide 1-2 channels; we place them into a 12-lead frame (PTB-XL order),
     zero-fill missing, and update rec['leads'] so ensure_leads works unmodified.
     """
-    required = cfg["signals"]["required_leads"]
     # Build a 12-lead frame and install any present channels (II/V1)
-    present = [nm for nm in rec["leads"]]
     # signals are [T, Csrc]; transpose to [Csrc, T] to place; then back to [T, 12]
     x = rec["signals"].T  # [Csrc, T]
     T = x.shape[1]
@@ -94,7 +94,7 @@ def main():
             if args.dataset == "mitbih":
                 rec = _lift_mitbih_to_required(rec, cfg)
             proc = process_record(rec, cfg)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 -- one unreadable record must be skipped, not abort the whole build
             LOGGER.warning("Skip %s due to %s", rec.get("record_path"), e)
             continue
         

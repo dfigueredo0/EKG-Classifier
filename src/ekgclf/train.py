@@ -1,32 +1,32 @@
 from __future__ import annotations
 
+import contextlib
+import importlib
 import json as _json
 import logging
-import contextlib, time, importlib
-import glob
 from pathlib import Path
-from typing import Tuple
 
 import hydra
+import matplotlib
 import numpy as np
 import torch
-import torch.nn as nn
-import matplotlib
+from torch import nn
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from sklearn.metrics import f1_score
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
+from sklearn.metrics import f1_score
 from torch.utils.data import DataLoader, Dataset
 
-from ekgclf.utils.data_utils import make_class_balanced_sampler
 from ekgclf.data.augmentations import ECGAugment
 from ekgclf.metrics import auroc_per_label
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.models.losses import BCEWithLogitsSmooth, FocalLossMultiLabel
 from ekgclf.models.resnet1d import ResNet1D
-from ekgclf.settings import ModelConfig, TrainConfig, setup_logging
+from ekgclf.settings import ModelConfig, setup_logging
 from ekgclf.tracking import log_dict, start_run
+from ekgclf.utils.data_utils import make_class_balanced_sampler
 
 LOGGER = logging.getLogger("ekgclf.train")
 
@@ -77,11 +77,7 @@ class EKGDataset(Dataset):
         return x, y
 
 def _has_torch_cuda() -> bool:
-    try:
-        import torch
-        return torch.cuda.is_available()
-    except Exception:
-        return False
+    return torch.cuda.is_available()
 
 def _has_directml() -> bool:
     return importlib.util.find_spec("torch_directml") is not None
@@ -94,19 +90,14 @@ def setup_accelerator(cfg):
       scaler: torch.amp.GradScaler or dummy (None) when AMP off
       notes: string describing backend
     """
-    use_amp_flag = bool(getattr(cfg, "trainer", None) and getattr(cfg.trainer, "amp", False))
-
     if _has_torch_cuda():  # NVIDIA CUDA or AMD ROCm (HIP) — both surface as torch.cuda
         import torch
         device = torch.device("cuda")
         # Backend perf toggles (safe on ROCm; TF32 will be ignored on AMD)
         torch.backends.cudnn.benchmark = True
-        try:
-            torch.set_float32_matmul_precision("high")
-            torch.backends.cuda.matmul.allow_tf32 = True
-            torch.backends.cudnn.allow_tf32 = True
-        except Exception:
-            pass
+        torch.set_float32_matmul_precision("high")
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
         use_amp = bool(cfg.trainer.amp and torch.cuda.is_available())
         scaler = torch.amp.GradScaler(enabled=use_amp)
         autocast_ctx = torch.amp.autocast(device_type="cuda", enabled=use_amp)
@@ -146,13 +137,13 @@ def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True):
     Builds high-throughput DataLoaders.
     """
     from torch.utils.data import DataLoader
-    common = dict(
-        num_workers=8,                 # tune 6–12 if you have spare cores
-        pin_memory=pin,                # True iff GPU
-        persistent_workers=True,       # keeps workers alive
-        prefetch_factor=4,             # 2–6 depending on sample cost
-        drop_last=False,
-    )
+    common = {
+        "num_workers": 8,  # tune 6–12 if you have spare cores
+        "pin_memory": pin,  # True iff GPU
+        "persistent_workers": True,  # keeps workers alive
+        "prefetch_factor": 4,  # 2–6 depending on sample cost
+        "drop_last": False,
+    }
     dl_train = DataLoader(ds_train, batch_size=train_bs, shuffle=True, **common)
     dl_val   = DataLoader(ds_val,   batch_size=eval_bs,  shuffle=False, **common)
     return dl_train, dl_val
@@ -165,7 +156,7 @@ def to_device(x, device):
         return x.to(device, non_blocking=non_blocking)
     return x
 
-def build_model(cfg_m: ModelConfig, num_classes: int) -> Tuple[nn.Module, nn.Module]:
+def build_model(cfg_m: ModelConfig, num_classes: int) -> tuple[nn.Module, nn.Module]:
     body = ResNet1D(
         in_channels=cfg_m.model["in_channels"],
         base_channels=cfg_m.model["base_channels"],
@@ -209,7 +200,7 @@ def main(cfg: DictConfig):
     LOGGER.info("Train config: %s", OmegaConf.to_yaml(cfg))
 
     # Load other configs
-    from ekgclf.settings import load_yaml, DataConfig, ModelConfig
+    from ekgclf.settings import DataConfig, ModelConfig, load_yaml
     data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
     model_cfg = ModelConfig(**load_yaml(CFG_ROOT / "configs" / "model.yaml"))
 
@@ -252,8 +243,6 @@ def main(cfg: DictConfig):
     train_bs = cfg.trainer.batch_size
     eval_bs  = getattr(getattr(cfg, "eval", None), "batch_size", 256)
     pin = isinstance(device, torch.device) and device.type == "cuda"
-    
-    num_workers = OmegaConf.select(cfg, "data.num_workers", default=4)
     
     dl_train = build_train_loader(ds_train, cfg)
     
