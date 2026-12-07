@@ -23,7 +23,7 @@ from ekgclf.models.resnet1d import ResNet1D
 from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
 from ekgclf.settings import ModelConfig, TrainConfig, setup_logging
 from ekgclf.tracking import log_dict, start_run
-from ekgclf.data.splitter import patient_level_split
+from ekgclf.data.splitter import load_index, split_index
 from ekgclf.utils.data_utils import make_class_balanced_sampler
 
 LOGGER = logging.getLogger("ekgclf.train_dann")
@@ -149,39 +149,15 @@ def main(cfg: DictConfig):
     data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
     model_cfg = ModelConfig(**load_yaml(CFG_ROOT / "configs" / "model.yaml"))
 
-    proc_dir = Path(data_cfg.paths.processed)
-    ptb_idx_path = proc_dir / "ptbxl_index.json"
-    mit_idx_path = proc_dir / "mitbih_index.json"
-
-    if not ptb_idx_path.exists():
-        raise FileNotFoundError(f"Missing processed index at {ptb_idx_path}")
-
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
-    for m in ptb_index:
-        m.setdefault("source", "ptbxl")
-
-    mit_index = []
-    if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
-        for m in mit_index:
-            m.setdefault("source", "mitbih")
-
-    index = ptb_index + mit_index
-    if len(index) == 0:
-        raise RuntimeError("No samples found in processed indexes")
+    index = load_index(data_cfg.paths.processed)
 
     labels = sorted({l for m in index for l in m["labels"]})
     labels_map = {l: i for i, l in enumerate(labels)}
     num_labels = len(labels)
     LOGGER.info("Num labels: %d", num_labels)
 
-    # patient-level split
-    def pid_key(m):
-        return f'{m.get("source","unk")}:{m["patient_id"]}'
-
-    pids = [pid_key(m) for m in index]
-    from ekgclf.data.splitter import patient_level_split
-    sp = patient_level_split(pids, train=0.8, val=0.1, test=0.1, seed=cfg.trainer.seed)
+    # Patient-level split shared with eval.py/explain.py (configs/data.yaml `split`)
+    sp = split_index(index, data_cfg.split)
 
     ds_train = EKGDomainDataset([index[i] for i in sp.train], labels_map)
     ds_val   = EKGDomainDataset([index[i] for i in sp.val], labels_map)
