@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import contextlib
-import importlib
 import json as _json
 import logging
 from pathlib import Path
@@ -22,10 +20,17 @@ from torch.utils.data import DataLoader, Dataset
 from ekgclf.data.augmentations import ECGAugment
 from ekgclf.metrics import auroc_per_label
 from ekgclf.models.head_multilabel import MultiLabelHead
-from ekgclf.models.losses import BCEWithLogitsSmooth, FocalLossMultiLabel
-from ekgclf.models.resnet1d import ResNet1D
 from ekgclf.settings import ModelConfig, setup_logging
 from ekgclf.tracking import log_dict, start_run
+from ekgclf.training_utils import (
+    build_feature_extractor,
+    compute_class_weights,
+    config_num_workers,
+    get_loss,
+    make_fast_loaders,
+    setup_accelerator,
+    to_device,
+)
 from ekgclf.utils.data_utils import make_class_balanced_sampler
 
 LOGGER = logging.getLogger("ekgclf.train")
@@ -76,49 +81,6 @@ class EKGDataset(Dataset):
                     y[self.labels_map[lab]] = 1.0
         return x, y
 
-def _has_torch_cuda() -> bool:
-    return torch.cuda.is_available()
-
-def _has_directml() -> bool:
-    return importlib.util.find_spec("torch_directml") is not None
-
-def setup_accelerator(cfg):
-    """
-    Returns:
-      device: torch.device or torch_directml device
-      autocast_ctx: context manager for AMP autocast (no-op if backend missing)
-      scaler: torch.amp.GradScaler or dummy (None) when AMP off
-      notes: string describing backend
-    """
-    if _has_torch_cuda():  # NVIDIA CUDA or AMD ROCm (HIP) — both surface as torch.cuda
-        import torch
-        device = torch.device("cuda")
-        # Backend perf toggles (safe on ROCm; TF32 will be ignored on AMD)
-        torch.backends.cudnn.benchmark = True
-        torch.set_float32_matmul_precision("high")
-        torch.backends.cuda.matmul.allow_tf32 = True
-        torch.backends.cudnn.allow_tf32 = True
-        use_amp = bool(cfg.trainer.amp and torch.cuda.is_available())
-        scaler = torch.amp.GradScaler(enabled=use_amp)
-        autocast_ctx = torch.amp.autocast(device_type="cuda", enabled=use_amp)
-        notes = "torch.cuda (CUDA/ROCm)"
-        
-        return device, autocast_ctx, scaler, notes
-    elif _has_directml():  # Windows fallback for AMD via DirectML
-        import torch_directml
-        device = torch_directml.device()
-        scaler = None  # AMP not supported via torch-directml
-        autocast_ctx =  contextlib.nullcontext()
-        notes = "torch-directml (DirectML)"
-        return device, autocast_ctx, scaler, notes
-    else:
-        import torch
-        device = torch.device("cpu")
-        scaler = None
-        autocast_ctx = contextlib.nullcontext()
-        notes = "CPU"
-        return device, autocast_ctx, scaler, notes
-
 def build_train_loader(dataset, cfg):
     if cfg.trainer.class_balanced_sampling:
         sampler = make_class_balanced_sampler(dataset)
@@ -132,64 +94,14 @@ def build_train_loader(dataset, cfg):
                           shuffle=True,
                           num_workers=cfg.trainer.num_workers)
 
-def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True):
-    """
-    Builds high-throughput DataLoaders.
-    """
-    from torch.utils.data import DataLoader
-    common = {
-        "num_workers": 8,  # tune 6–12 if you have spare cores
-        "pin_memory": pin,  # True iff GPU
-        "persistent_workers": True,  # keeps workers alive
-        "prefetch_factor": 4,  # 2–6 depending on sample cost
-        "drop_last": False,
-    }
-    dl_train = DataLoader(ds_train, batch_size=train_bs, shuffle=True, **common)
-    dl_val   = DataLoader(ds_val,   batch_size=eval_bs,  shuffle=False, **common)
-    return dl_train, dl_val
-
-def to_device(x, device):
-    # Use non_blocking only when the destination is torch.cuda device
-    import torch
-    non_blocking = isinstance(device, torch.device) and device.type == "cuda"
-    if hasattr(x, "to"):
-        return x.to(device, non_blocking=non_blocking)
-    return x
-
 def build_model(cfg_m: ModelConfig, num_classes: int) -> tuple[nn.Module, nn.Module]:
-    body = ResNet1D(
-        in_channels=cfg_m.model["in_channels"],
-        base_channels=cfg_m.model["base_channels"],
-        blocks=tuple(cfg_m.model["blocks"]),
-        kernel_size=cfg_m.model["kernel_size"],
-        stride=cfg_m.model["stride"],
-        downsample=cfg_m.model["downsample"],
-        dropout=cfg_m.model["dropout"],
-    )
+    body = build_feature_extractor(cfg_m)
     head = MultiLabelHead(in_features=256, num_classes=num_classes)
     bias_init = cfg_m.head.get("bias_init", None)
     if bias_init is not None and head.fc.bias is not None:
         with torch.no_grad():
             head.fc.bias.fill_(float(bias_init))
     return body, head
-
-def get_loss(loss_cfg, pos_weight: torch.Tensor | None):
-    if loss_cfg.get("focal_gamma"):
-        return FocalLossMultiLabel(float(loss_cfg.get("focal_gamma", None)), pos_weight)
-    smoothing = loss_cfg.get("label_smoothing", loss_cfg.get("laplace_smoothing", 0.0))
-    return BCEWithLogitsSmooth(smoothing, pos_weight)
-
-def compute_class_weights(index: list[dict], labels_map: dict[str, int]) -> torch.Tensor:
-    counts = np.zeros(len(labels_map), dtype=np.int64)
-    for meta in index:
-        for lab in meta["labels"]:
-            if lab in labels_map:
-                counts[labels_map[lab]] += 1
-    total = max(1, len(index))
-    pos_freq = counts / total
-    # inverse freq with floor
-    weights = 1.0 / np.clip(pos_freq, 1e-3, None)
-    return torch.tensor(weights, dtype=torch.float32)
 
 @hydra.main(version_base=None, config_path="../../configs", config_name="train")
 def main(cfg: DictConfig):
@@ -244,9 +156,11 @@ def main(cfg: DictConfig):
     eval_bs  = getattr(getattr(cfg, "eval", None), "batch_size", 256)
     pin = isinstance(device, torch.device) and device.type == "cuda"
     
+    num_workers = config_num_workers(cfg, default=4)
+    
     dl_train = build_train_loader(ds_train, cfg)
     
-    _, dl_val = make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=pin)
+    _, dl_val = make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, num_workers, pin=pin)
 
     body, head = build_model(model_cfg, num_labels)
     model = torch.nn.Sequential(body, head).to(device)

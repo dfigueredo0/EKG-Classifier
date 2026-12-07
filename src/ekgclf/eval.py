@@ -16,6 +16,7 @@ from torch.utils.data import DataLoader, Dataset
 from ekgclf.calibration import TemperatureScaler
 from ekgclf.metrics import auroc_per_label, expected_calibration_error
 from ekgclf.settings import setup_logging
+from ekgclf.training_utils import select_device
 
 LOGGER = logging.getLogger("ekgclf.eval")
 
@@ -86,7 +87,7 @@ def main(cfg: DictConfig):
     index = load_index(data_cfg.paths.processed)
     sp = split_index(index, data_cfg.split)
 
-    pin = bool(torch.cuda.is_available())
+    pin = select_device().type == "cuda"
 
     def make_loader(idxs):
         ds = EvalDataset([index[i] for i in idxs], labels_map)

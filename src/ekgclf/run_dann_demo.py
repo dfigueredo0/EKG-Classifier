@@ -11,7 +11,8 @@ from ekgclf.data.make_dataset import process_record
 from ekgclf.models.domain_adapt import DomainAdaptationModel, DomainAdversarialNN
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.settings import DataConfig, ModelConfig, load_yaml
-from ekgclf.train_dann import EKGDomainDataset, build_feature_extractor
+from ekgclf.train_dann import EKGDomainDataset
+from ekgclf.training_utils import build_feature_extractor
 
 DEFAULT_DATA_CFG = Path(__file__).resolve().parents[2] / "configs" / "data.yaml"
 
