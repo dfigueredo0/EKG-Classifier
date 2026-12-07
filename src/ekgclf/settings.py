@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging.config
 from pathlib import Path
 
@@ -41,12 +40,6 @@ class Split(BaseModel):
             raise ValueError("split fractions must be in (0,1)")
         return v
 
-    @field_validator("test")
-    @classmethod
-    def _sum_to_one(cls, v: float, info):
-        # Cannot access other fields here; validate later in load()
-        return v
-
 class DataConfig(BaseModel):
     paths: DataPaths
     signals: Signals
@@ -67,10 +60,6 @@ class TrainConfig(BaseModel):
     selective: dict
     mlflow: dict
 
-class EvalConfig(BaseModel):
-    eval: dict
-    outputs: dict
-
 def load_yaml(path: str | Path) -> dict:
     cfg = OmegaConf.load(path)
     OmegaConf.resolve(cfg)
@@ -86,10 +75,3 @@ def validate_splits(cfg: DataConfig) -> None:
     total = s.train + s.val + s.test
     if abs(total - 1.0) > 1e-6:
         raise ValueError(f"Split fractions must sum to 1.0 (got {total})")
-
-def dump_runtime_config(out_dir: Path, *cfgs) -> None:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for c in cfgs:
-        p = out_dir / f"runtime_{c.__class__.__name__.lower()}.json"
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(c.model_dump(), f, indent=2)
