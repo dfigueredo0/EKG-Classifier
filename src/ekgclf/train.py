@@ -20,7 +20,7 @@ from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 
 from ekgclf.utils.data_utils import make_class_balanced_sampler
-from ekgclf.data.augemntations import ECGAugment
+from ekgclf.data.augmentations import ECGAugment
 from ekgclf.metrics import auroc_per_label
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.models.losses import BCEWithLogitsSmooth, FocalLossMultiLabel
