@@ -3,18 +3,16 @@ from __future__ import annotations
 import argparse
 import json as _json
 from pathlib import Path
-from typing import Dict, Tuple
 
 import numpy as np
 import torch
 
+from ekgclf.data.make_dataset import process_record
+from ekgclf.models.domain_adapt import DomainAdaptationModel, DomainAdversarialNN
+from ekgclf.models.head_multilabel import MultiLabelHead
+from ekgclf.settings import DataConfig, ModelConfig, load_yaml
 from ekgclf.train_dann import EKGDomainDataset
 from ekgclf.training_utils import build_feature_extractor
-from ekgclf.models.head_multilabel import MultiLabelHead
-from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
-from ekgclf.data.make_dataset import process_record
-from ekgclf.settings import load_yaml, DataConfig, ModelConfig
-
 
 DEFAULT_DATA_CFG = Path(__file__).resolve().parents[2] / "configs" / "data.yaml"
 
@@ -26,14 +24,14 @@ DEFAULT_DATA_CFG = Path(__file__).resolve().parents[2] / "configs" / "data.yaml"
 def build_model_and_labels(
     ckpt_path: Path,
     model_cfg_path: Path,
-) -> Tuple[DomainAdaptationModel, Dict[str, int]]:
+) -> tuple[DomainAdaptationModel, dict[str, int]]:
     """Build the DANN model and load weights + labels_map from checkpoint."""
     # Load model config same as in train_dann.py
     model_cfg = ModelConfig(**load_yaml(model_cfg_path))
 
     # Load checkpoint
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-    labels_map: Dict[str, int] = ckpt["labels_map"]
+    labels_map: dict[str, int] = ckpt["labels_map"]
     num_labels = len(labels_map)
 
     # Build model body + heads (same layout as training)
@@ -47,7 +45,7 @@ def build_model_and_labels(
     return model, labels_map
 
 
-def load_full_index(data_cfg_path: Path) -> Tuple[list, Dict[str, int]]:
+def load_full_index(data_cfg_path: Path) -> tuple[list, dict[str, int]]:
     """Load combined PTB-XL + MIT-BIH index and build labels_map (like train_dann)."""
     data_cfg = DataConfig(**load_yaml(data_cfg_path))
     proc_dir = Path(data_cfg.paths.processed)
@@ -58,13 +56,15 @@ def load_full_index(data_cfg_path: Path) -> Tuple[list, Dict[str, int]]:
     if not ptb_idx_path.exists():
         raise FileNotFoundError(f"Missing processed index at {ptb_idx_path}")
 
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
+    with open(ptb_idx_path, encoding="utf-8") as fh:
+        ptb_index = _json.load(fh)
     for m in ptb_index:
         m.setdefault("source", "ptbxl")
 
     mit_index = []
     if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
+        with open(mit_idx_path, encoding="utf-8") as fh:
+            mit_index = _json.load(fh)
         for m in mit_index:
             m.setdefault("source", "mitbih")
 
@@ -210,7 +210,7 @@ def run_demo_file(
     dom_probs = torch.softmax(logits_d, dim=-1)[0]
     dom_pred = int(torch.argmax(dom_probs).item())
 
-    print(f"\n=== DANN demo (external file) ===")
+    print("\n=== DANN demo (external file) ===")
     print(f"File: {file_path}")
     print(f"Predicted domain: {dom_pred} -> {'PTB-XL' if dom_pred == 0 else 'MIT-BIH'}")
     print(f"Domain probabilities [ptbxl, mitbih]: {dom_probs.tolist()}")

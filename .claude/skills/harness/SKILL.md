@@ -11,7 +11,7 @@ description: Gate an EKG-Classifier change with `harness run`, the checks in .ta
 
 - Before you hand a change back: `harness run`, all gated checks.
 - While working, one check at a time: `harness run <check>...`, for example `harness run test`.
-- `harness list` names the checks. `lint` (`ruff check .`) is ungated: `harness run` skips it, `harness run lint` runs it.
+- `harness list` names the checks. Both `test` (pytest) and `lint` (`ruff check .`) are gated: `harness run` runs them all.
 
 ## Reading the verdict
 

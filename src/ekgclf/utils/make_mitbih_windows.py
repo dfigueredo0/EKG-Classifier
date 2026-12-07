@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import argparse, csv, logging
+
+import argparse
+import csv
+import logging
 from pathlib import Path
-from typing import List, Tuple
 
 import wfdb
-import numpy as np
 
 LOG = logging.getLogger("make_mitbih_windows")
 
@@ -20,20 +21,20 @@ def _canon_rhythm(aux: str) -> str | None:
     if not aux: 
         return None
     s = aux.strip()
-    if s.startswith("("): s = s[1:]
+    s = s.removeprefix("(")
     s = "".join(ch for ch in s if ch.isalnum())
     return RHYTHM_MAP.get(s, None)
 
-def _record_ids(root: Path) -> List[str]:
+def _record_ids(root: Path) -> list[str]:
     # Any .hea present is considered a record
     return sorted([p.stem for p in root.glob("*.hea")])
 
-def _rhythm_intervals(rec_id: str, fs: float, root: Path) -> List[Tuple[int,int,str]]:
+def _rhythm_intervals(rec_id: str, fs: float, root: Path) -> list[tuple[int,int,str]]:
     """Return [(start_sample, end_sample, rhythm)] across the record."""
     # Read beat/rhythm annotations (extension 'atr')
     try:
         ann = wfdb.rdann(str(root / rec_id), "atr")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 -- any annotation read failure falls back to the default rhythm
         LOG.warning("No annotations for %s: %s", rec_id, e)
         return []
     # Build change points based on aux_note rhythm change markers
@@ -78,13 +79,12 @@ def main():
         for rec in ids:
             try:
                 r = wfdb.rdrecord(str(root / rec))
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 -- one unreadable record must be skipped, not abort the whole build
                 LOG.warning("Skip %s: cannot read record (%s)", rec, e)
                 continue
             fs = float(r.fs)
-            dur_s = r.sig_len / fs
-            win_n = int(round(args.win * fs))
-            stride_n = int(round(args.stride * fs))
+            win_n = round(args.win * fs)
+            stride_n = round(args.stride * fs)
 
             intervals = _rhythm_intervals(rec, fs, root)
             if not intervals:

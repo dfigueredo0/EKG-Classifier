@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 
-import json as _json
 import logging
 from pathlib import Path
-from typing import Dict, List
 
 import hydra
 import numpy as np
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
+from torch import nn
 
-from ekgclf.models.diffusion.diffusion import SimpleUNet1D, SinusoidalTimeEmbedding
+from ekgclf.models.diffusion.diffusion import SimpleUNet1D
 from ekgclf.training_utils import select_device
 
 LOGGER = logging.getLogger("ekgclf.diffusion.sample")
@@ -39,10 +36,6 @@ def p_sample_step(
     """
     One reverse step x_t -> x_{t-1} using the DDPM update formula.
     """
-    B = x_t.size(0)
-    device = x_t.device
-
-    t = torch.full((B,), t_scalar, device=device, dtype=torch.long)
     beta_t = betas[t_scalar]
     alpha_t = alphas[t_scalar]
     alpha_bar_t = alphas_cumprod[t_scalar]
@@ -69,7 +62,7 @@ def sample_label_segments(
     model: nn.Module,
     label_name: str,
     label_idx: int,
-    labels_map: Dict[str, int],
+    labels_map: dict[str, int],
     n_samples: int,
     batch_size: int,
     segment_len: int,
@@ -131,8 +124,8 @@ def main(cfg: DictConfig):
         raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
     ckpt = torch.load(ckpt_path, map_location="cpu")
-    labels_map: Dict[str, int] = ckpt["labels_map"]
-    rare_labels: List[str] = ckpt.get("rare_labels", [])
+    labels_map: dict[str, int] = ckpt["labels_map"]
+    rare_labels: list[str] = ckpt.get("rare_labels", [])
     num_steps_ckpt = ckpt["num_steps"]
 
     device = select_device(cfg.sampling.device, tune=True)

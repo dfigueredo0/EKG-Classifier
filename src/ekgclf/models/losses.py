@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
+
 
 class BCEWithLogitsSmooth(nn.Module):
     def __init__(self, smoothing: float = 0.0, pos_weight=None):

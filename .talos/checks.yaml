@@ -5,4 +5,4 @@ checks:
   - name: lint
     adapter: command
     run: [ruff, check, .]
-    gate: false
+    gate: true

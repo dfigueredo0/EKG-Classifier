@@ -3,20 +3,18 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Dict
 
 import hydra
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import DataLoader, Dataset
 
-from ekgclf.settings import DataConfig, load_yaml
 from ekgclf.data.splitter import load_index, split_index
-from ekgclf.models.diffusion.diffusion import SimpleUNet1D, SinusoidalTimeEmbedding
+from ekgclf.models.diffusion.diffusion import SimpleUNet1D
+from ekgclf.settings import DataConfig, load_yaml
 from ekgclf.training_utils import select_device
 
 LOGGER = logging.getLogger("ekgclf.diffusion")
@@ -57,9 +55,9 @@ class DiffusionEKGDataset(Dataset):
 
     def __init__(
         self,
-        index: List[dict],
-        labels_map: Dict[str, int],
-        target_labels: List[str],
+        index: list[dict],
+        labels_map: dict[str, int],
+        target_labels: list[str],
         segment_len: int = 2048,
         max_segments_per_record: int = 4,
     ):
@@ -94,7 +92,7 @@ class DiffusionEKGDataset(Dataset):
         meta = self.index[ridx]
         npz = np.load(meta["npz"])
         sig = npz["signals"]  # [T, C]
-        T_total, C = sig.shape
+        T_total, _C = sig.shape
         # time-major → channel-first
         x = sig.T  # [C, T]
 

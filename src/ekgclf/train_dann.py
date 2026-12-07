@@ -3,26 +3,25 @@ from __future__ import annotations
 import json as _json
 import logging
 from pathlib import Path
-from typing import List, Dict, Tuple
 
-import hydra, torch
-import torch.nn as nn
+import hydra
 import matplotlib
+import torch
+from torch import nn
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import Dataset
 
-from ekgclf.metrics import auroc_per_label
-from ekgclf.models.head_multilabel import MultiLabelHead
-from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
-from ekgclf.settings import TrainConfig, setup_logging
-from ekgclf.tracking import log_dict, start_run
 from ekgclf.data.splitter import load_index, split_index
-from ekgclf.utils.data_utils import make_class_balanced_sampler
+from ekgclf.metrics import auroc_per_label
+from ekgclf.models.domain_adapt import DomainAdaptationModel, DomainAdversarialNN
+from ekgclf.models.head_multilabel import MultiLabelHead
+from ekgclf.settings import ModelConfig, setup_logging
+from ekgclf.tracking import log_dict, start_run
 from ekgclf.training_utils import (
     build_feature_extractor,
     compute_class_weights,
@@ -36,7 +35,7 @@ from ekgclf.training_utils import (
 LOGGER = logging.getLogger("ekgclf.train_dann")
 
 class EKGDomainDataset(Dataset):
-    def __init__(self, index: List[Dict], labels_map: Dict[str, int]):
+    def __init__(self, index: list[dict], labels_map: dict[str, int]):
         self.index = index
         self.labels_map = labels_map
         self.num_labels = len(labels_map)
@@ -44,7 +43,7 @@ class EKGDomainDataset(Dataset):
     def __len__(self):
         return len(self.index)
     
-    def __getitem__(self, i: int) -> Tuple[torch.Tensor, torch.Tensor]:
+    def __getitem__(self, i: int) -> tuple[torch.Tensor, torch.Tensor]:
         meta = self.index[i]
         npz = np.load(meta['npz'])
         x = npz['signals']
@@ -69,7 +68,7 @@ def grl_lambda(epoch, total_epochs, gamma=10.0, max_lambda=1.0):
 
 @hydra.main(version_base=None, config_path="../../configs", config_name="train_dann")
 def main(cfg: DictConfig):
-    from ekgclf.settings import load_yaml, DataConfig, ModelConfig
+    from ekgclf.settings import DataConfig, load_yaml
 
     CFG_ROOT = Path(get_original_cwd())
     setup_logging(CFG_ROOT / "configs" / "logging.yaml")

@@ -45,7 +45,7 @@ def test_train_dann_one_epoch(tmp_path: Path):
         f"hydra.run.dir={run_dir}",
         "hydra.job.chdir=true",
     ]
-    proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=120)
+    proc = subprocess.run(cmd, check=False, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert proc.returncode == 0, proc.stderr[-4000:]
 
     assert (ckpt_dir / "best_dann.pt").is_file()

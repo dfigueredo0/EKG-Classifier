@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import json
 import logging
 from pathlib import Path
@@ -9,14 +8,13 @@ import hydra
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from omegaconf import DictConfig, OmegaConf
-from torch.utils.data import DataLoader, Dataset
 from hydra.utils import get_original_cwd
-from sklearn.metrics import f1_score, roc_auc_score, confusion_matrix
-
+from omegaconf import DictConfig, OmegaConf
+from sklearn.metrics import confusion_matrix, f1_score
+from torch.utils.data import DataLoader, Dataset
 
 from ekgclf.calibration import TemperatureScaler
-from ekgclf.metrics import auroc_per_label, expected_calibration_error, f1_per_label
+from ekgclf.metrics import auroc_per_label, expected_calibration_error
 from ekgclf.settings import setup_logging
 from ekgclf.training_utils import select_device
 
@@ -99,15 +97,14 @@ def main(cfg: DictConfig):
     ds, dl = make_loader(sp.test)
 
     # Rebuild model and load weights
-    from ekgclf.models.resnet1d import ResNet1D
     from ekgclf.models.head_multilabel import MultiLabelHead
+    from ekgclf.models.resnet1d import ResNet1D
 
     body = ResNet1D(in_channels=model_cfg.model["in_channels"], base_channels=model_cfg.model["base_channels"], blocks=tuple(model_cfg.model["blocks"]), kernel_size=model_cfg.model["kernel_size"], stride=model_cfg.model["stride"], 
                     downsample=model_cfg.model["downsample"], dropout=model_cfg.model["dropout"],)
     head = MultiLabelHead(256, num_labels)
     model = torch.nn.Sequential(body, head)
-    missing, unexpected = model.load_state_dict(ckpt["model"], strict=True)
-    # Debugging print(f"Missing keys: {missing}, \nUnexpected keys: {unexpected}")
+    model.load_state_dict(ckpt["model"], strict=True)
     model.eval()
 
     logits_val_t, y_val_t = predict_logits(model, dl_val)
