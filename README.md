@@ -169,10 +169,16 @@ If `.npz`, it must include:
 
     signals = <array [T, C]>
 
+`C` must be 12, in the order `I, II, III, aVR, aVL, aVF, V1–V6`; other shapes are rejected.
+
+The file is preprocessed like the training data (resample, bandpass, z-score per lead).
+Pass `--fs <Hz>` with the file's sampling rate; it defaults to the training rate
+(`signals.resample_hz` in `configs/data.yaml`, 500 Hz).
+
 Example:
 ```bash
 uv run python -m ekgclf.run_dann_demo \
-    --file examples/sample_ekg.npz
+    --file examples/sample_ekg.npz --fs 250
 ```
 
 or:
