@@ -18,13 +18,20 @@ from torch.utils.data import DataLoader, Dataset
 
 from ekgclf.metrics import auroc_per_label
 from ekgclf.models.head_multilabel import MultiLabelHead
-from ekgclf.models.losses import BCEWithLogitsSmooth, FocalLossMultiLabel
-from ekgclf.models.resnet1d import ResNet1D
 from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
-from ekgclf.settings import ModelConfig, TrainConfig, setup_logging
+from ekgclf.settings import TrainConfig, setup_logging
 from ekgclf.tracking import log_dict, start_run
 from ekgclf.data.splitter import patient_level_split
 from ekgclf.utils.data_utils import make_class_balanced_sampler
+from ekgclf.training_utils import (
+    build_feature_extractor,
+    compute_class_weights,
+    config_num_workers,
+    get_loss,
+    make_fast_loaders,
+    setup_accelerator,
+    to_device,
+)
 
 LOGGER = logging.getLogger("ekgclf.train_dann")
 
@@ -54,84 +61,6 @@ class EKGDomainDataset(Dataset):
         
         return x, y, d
     
-def _has_torch_cuda() -> bool:
-    try:
-        import torch
-        return torch.cuda.is_available()
-    except Exception:
-        return False
-
-def setup_accelerator(cfg):
-    use_amp_flag = bool(getattr(cfg, "trainer", None) and getattr(cfg.trainer, "amp", False))
-    if _has_torch_cuda():
-        device = torch.device("cuda")
-        torch.backends.cudnn.benchmark = True
-        try:
-            torch.set_float32_matmul_precision("high")
-            torch.backends.cuda.matmul.allow_tf32 = True
-            torch.backends.cudnn.allow_tf32 = True
-        except Exception:
-            pass
-        use_amp = bool(cfg.trainer.amp and torch.cuda.is_available())
-        scaler = torch.amp.GradScaler(enabled=use_amp)
-        autocast_ctx = torch.amp.autocast(device_type="cuda", enabled=use_amp)
-        notes = "torch.cuda"
-        return device, autocast_ctx, scaler, notes
-    else:
-        device = torch.device("cpu")
-        scaler = None
-        import contextlib
-        autocast_ctx = contextlib.nullcontext()
-        notes = "CPU"
-        return device, autocast_ctx, scaler, notes
-
-def to_device(x, device):
-    import torch
-    non_blocking = isinstance(device, torch.device) and device.type == "cuda"
-    if hasattr(x, "to"):
-        return x.to(device, non_blocking=non_blocking)
-    return x
-
-def build_feature_extractor(cfg_m: ModelConfig) -> ResNet1D:
-    return ResNet1D(
-        in_channels=cfg_m.model["in_channels"],
-        base_channels=cfg_m.model["base_channels"],
-        blocks=tuple(cfg_m.model["blocks"]),
-        kernel_size=cfg_m.model["kernel_size"],
-        stride=cfg_m.model["stride"],
-        downsample=cfg_m.model["downsample"],
-        dropout=cfg_m.model["dropout"],
-    )
-
-def get_loss(loss_cfg, pos_weight: torch.Tensor | None):
-    if loss_cfg.get("focal_gamma"):
-        return FocalLossMultiLabel(float(loss_cfg.get("focal_gamma", None)), pos_weight)
-    smoothing = loss_cfg.get("label_smoothing", loss_cfg.get("laplace_smoothing", 0.0))
-    return BCEWithLogitsSmooth(smoothing, pos_weight)
-
-def compute_class_weights(index: list[dict], labels_map: dict[str, int]) -> torch.Tensor:
-    counts = np.zeros(len(labels_map), dtype=np.int64)
-    for meta in index:
-        for lab in meta["labels"]:
-            if lab in labels_map:
-                counts[labels_map[lab]] += 1
-    total = max(1, len(index))
-    pos_freq = counts / total
-    weights = 1.0 / np.clip(pos_freq, 1e-3, None)
-    return torch.tensor(weights, dtype=torch.float32)
-
-def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True):
-    common = dict(
-        num_workers=8,
-        pin_memory=pin,
-        persistent_workers=True,
-        prefetch_factor=4,
-        drop_last=False,
-    )
-    dl_train = DataLoader(ds_train, batch_size=train_bs, shuffle=True, **common)
-    dl_val   = DataLoader(ds_val,   batch_size=eval_bs,  shuffle=False, **common)
-    return dl_train, dl_val
-
 def grl_lambda(epoch, total_epochs, gamma=10.0, max_lambda=1.0):
     """GRL lambda schedule (DANN paper): max_lambda * (2/(1+exp(-gamma*p)) - 1)."""
     p = float(epoch) / float(total_epochs)
@@ -195,7 +124,8 @@ def main(cfg: DictConfig):
     eval_bs  = getattr(getattr(cfg, "eval", None), "batch_size", 256)
     pin = isinstance(device, torch.device) and device.type == "cuda"
 
-    dl_train, dl_val = make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=pin)
+    num_workers = config_num_workers(cfg, default=8)
+    dl_train, dl_val = make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, num_workers, pin=pin)
 
     body = build_feature_extractor(model_cfg)
     cls_head = MultiLabelHead(in_features=256, num_classes=num_labels)

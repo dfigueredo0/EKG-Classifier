@@ -16,6 +16,7 @@ from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
 
 from ekgclf.models.diffusion.diffusion import SimpleUNet1D, SinusoidalTimeEmbedding
+from ekgclf.training_utils import select_device
 
 LOGGER = logging.getLogger("ekgclf.diffusion.sample")
 
@@ -117,19 +118,6 @@ def sample_label_segments(
 
     LOGGER.info("Finished sampling label '%s'. Total segments: %d", label_name, n_samples)
 
-def _setup_device(device_str: str | None) -> torch.device:
-    if device_str and device_str.lower() != "auto":
-        return torch.device(device_str)
-    if torch.cuda.is_available():
-        dev = torch.device("cuda")
-        torch.backends.cudnn.benchmark = True
-        try:
-            torch.set_float32_matmul_precision("high")
-        except Exception:
-            pass
-        return dev
-    return torch.device("cpu")
-
 @hydra.main(version_base=None, config_path="../../../../configs", config_name="diffusion")
 def main(cfg: DictConfig):
     CFG_ROOT = Path(get_original_cwd())
@@ -147,7 +135,7 @@ def main(cfg: DictConfig):
     rare_labels: List[str] = ckpt.get("rare_labels", [])
     num_steps_ckpt = ckpt["num_steps"]
 
-    device = _setup_device(cfg.sampling.device)
+    device = select_device(cfg.sampling.device, tune=True)
     LOGGER.info("Using device: %s", device)
 
     in_channels = cfg.sampling.in_channels

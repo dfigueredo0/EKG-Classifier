@@ -18,6 +18,7 @@ from sklearn.metrics import f1_score, roc_auc_score, confusion_matrix
 from ekgclf.calibration import TemperatureScaler
 from ekgclf.metrics import auroc_per_label, expected_calibration_error, f1_per_label
 from ekgclf.settings import setup_logging
+from ekgclf.training_utils import select_device
 
 LOGGER = logging.getLogger("ekgclf.eval")
 
@@ -69,7 +70,7 @@ def main(cfg: DictConfig):
     # naive split like in train.py
     from ekgclf.data.splitter import patient_level_split
 
-    pin = bool(torch.cuda.is_available())
+    pin = select_device().type == "cuda"
     pids = [m["patient_id"] for m in index]
     sp = patient_level_split(pids, 0.8, 0.1, 0.1, seed=data_cfg.split.seed)
     ds = EvalDataset([index[i] for i in sp.test], labels_map)

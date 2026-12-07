@@ -8,7 +8,8 @@ from typing import Dict, Tuple
 import numpy as np
 import torch
 
-from ekgclf.train_dann import EKGDomainDataset, build_feature_extractor
+from ekgclf.train_dann import EKGDomainDataset
+from ekgclf.training_utils import build_feature_extractor
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
 from ekgclf.data.make_dataset import process_record
