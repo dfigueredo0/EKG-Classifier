@@ -13,3 +13,9 @@ def test_auroc_f1_shapes():
     au = auroc_per_label(y,p)
     f1 = f1_per_label(y,(p>=0.5).astype(int))
     assert "macro" in au and "macro" in f1 and "micro" in f1
+
+
+def test_ece_includes_zero_probability():
+    y_prob = np.array([0.0, 0.0, 1.0, 1.0])
+    y_true = np.array([0, 0, 1, 1])
+    assert expected_calibration_error(y_true, y_prob) == 0.0

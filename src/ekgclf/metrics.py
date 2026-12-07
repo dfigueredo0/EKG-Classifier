@@ -67,7 +67,7 @@ def expected_calibration_error(y_true: np.ndarray, y_prob: np.ndarray, n_bins: i
     ece = 0.0
     for i in range(n_bins):
         lo, hi = bins[i], bins[i + 1]
-        mask = (confidences > lo) & (confidences <= hi)
+        mask = (confidences >= lo if i == 0 else confidences > lo) & (confidences <= hi)
         if mask.sum() == 0:
             continue
         acc = labels[mask].mean()

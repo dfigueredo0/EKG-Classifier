@@ -63,7 +63,7 @@ def _load_index_from_csv(csv_path: Path) -> list[MitbihWindow]:
             start_s = float(row["start_s"])
             end_s = float(row["end_s"])
             label = row["label"].strip()
-            pid = int(row.get("patient_id", "".strip() or "-1")) if row.get("patient_id") else -1
+            pid = int(row["patient_id"]) if row.get("patient_id", "").strip() else -1
             out.append(MitbihWindow(rec, pid, start_s, end_s, label))
     return out
 
