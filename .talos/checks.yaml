@@ -1,0 +1,8 @@
+checks:
+  - name: test
+    adapter: command
+    run: [python, -m, pytest, -q]
+  - name: lint
+    adapter: command
+    run: [ruff, check, .]
+    gate: false

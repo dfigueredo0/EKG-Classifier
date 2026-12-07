@@ -1,0 +1,32 @@
+FROM docker.io/library/python:3.11-slim@sha256:807598ca5fc229ee3c3df79960185d05138befcd43ebc337d0a0ac3d19612285 AS base
+RUN useradd --create-home --uid 1000 --shell /bin/bash agent
+
+FROM base AS claude
+ARG CLAUDE_CODE_VERSION=2.1.337
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+USER agent
+RUN curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION"
+
+FROM base
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates sudo \
+    && rm -rf /var/lib/apt/lists/* \
+    && echo 'agent ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/agent \
+    && chmod 0440 /etc/sudoers.d/agent \
+    && install -d -o agent -g agent /opt/venv
+COPY --from=ghcr.io/astral-sh/uv:0.9.30@sha256:e96d483a9ed7924d2acf01bdd1d537d0d5e6d8f21b74fff3373005f6c9446696 /uv /usr/local/bin/uv
+COPY --from=claude --chown=agent:agent /home/agent /home/agent
+ENV VIRTUAL_ENV=/opt/venv \
+    PATH=/opt/venv/bin:/home/agent/.local/bin:$PATH \
+    UV_LINK_MODE=copy \
+    DISABLE_AUTOUPDATER=1
+USER agent
+RUN uv venv /opt/venv \
+    && uv pip install --no-cache torch --index-url https://download.pytorch.org/whl/cpu \
+    && uv pip install --no-cache \
+        numpy scipy pandas wfdb scikit-learn hydra-core==1.3.2 pydantic mlflow fastapi \
+        "uvicorn[standard]" matplotlib tqdm pyyaml prometheus-client python-dotenv \
+        omegaconf==2.3.0 pytest pytest-cov ruff
+WORKDIR /home/agent

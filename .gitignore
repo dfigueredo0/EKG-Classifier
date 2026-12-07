@@ -18,3 +18,4 @@ coverage.xml
 
 *.lock
 *.log
+/.talos/runs/
