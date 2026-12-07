@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import f1_score
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
-from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
+from torch.utils.data import DataLoader, Dataset
 
 from ekgclf.utils.data_utils import make_class_balanced_sampler
 from ekgclf.data.augmentations import ECGAugment
@@ -118,27 +118,10 @@ def main(cfg: DictConfig):
     data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
     model_cfg = ModelConfig(**load_yaml(CFG_ROOT / "configs" / "model.yaml"))
 
-    # Load processed index
-    proc_dir = Path(data_cfg.paths.processed)
-    ptb_idx_path = proc_dir / "ptbxl_index.json"
-    mit_idx_path = proc_dir / "mitbih_index.json"
-    
-    if not ptb_idx_path.exists():
-        raise FileNotFoundError(f"Missing processed index at {ptb_idx_path}")
+    # Load processed index (PTB-XL + MIT-BIH)
+    from ekgclf.data.splitter import load_index, split_index
 
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
-    for m in ptb_index:
-        m.setdefault("source", "ptbxl")
-
-    mit_index = []
-    if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
-        for m in mit_index:
-            m.setdefault("source", "mitbih")
-
-    index = ptb_index + mit_index
-    if len(index) == 0:
-        raise RuntimeError("No samples found in either ptbxl_index.json or mitbih_index.json")
+    index = load_index(data_cfg.paths.processed)
 
     # Build label map from corpus
     labels = sorted({l for m in index for l in m["labels"]})
@@ -146,15 +129,8 @@ def main(cfg: DictConfig):
     num_labels = len(labels)
     LOGGER.info("Num labels (PTB-XL ∪ MIT-BIH): %d", num_labels)
 
-    # Dataset split by patient ID
-    from ekgclf.data.splitter import patient_level_split
-    
-    def pid_key(m):
-    # patient_id is expected in your processed JSON; prefix with source to avoid collisions
-        return f'{m.get("source","unk")}:{m["patient_id"]}'
-
-    pids = [pid_key(m) for m in index]
-    sp = patient_level_split(pids, train=0.8, val=0.1, test=0.1, seed=cfg.trainer.seed)
+    # Patient-level split shared with eval.py/explain.py (configs/data.yaml `split`)
+    sp = split_index(index, data_cfg.split)
     
     synthetic_root  = getattr(cfg.trainer, "synthetic_root", None)
     synthetic_ratio = float(getattr(cfg.trainer, "synthetic_ratio", 0.0))
@@ -184,12 +160,6 @@ def main(cfg: DictConfig):
     
     num_workers = config_num_workers(cfg, default=4)
     
-    srcs_train = np.array([m.get("source","ptbxl") for m in [index[i] for i in sp.train]])
-    n_ptb = (srcs_train == "ptbxl").sum()
-    n_mit = (srcs_train == "mitbih").sum()
-    w = np.where(srcs_train == "ptbxl", 1.0 / max(1, n_ptb), 1.0 / max(1, n_mit))
-    sampler = WeightedRandomSampler(w, num_samples=len(w), replacement=True)
-
     dl_train = build_train_loader(ds_train, cfg)
     
     _, dl_val = make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, num_workers, pin=pin)

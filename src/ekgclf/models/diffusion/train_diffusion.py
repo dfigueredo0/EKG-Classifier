@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json as _json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,7 +15,7 @@ from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import Dataset, DataLoader
 
 from ekgclf.settings import DataConfig, load_yaml
-from ekgclf.data.splitter import patient_level_split
+from ekgclf.data.splitter import load_index, split_index
 from ekgclf.models.diffusion.diffusion import SimpleUNet1D, SinusoidalTimeEmbedding
 from ekgclf.training_utils import select_device
 
@@ -127,26 +126,7 @@ def main(cfg: DictConfig):
 
     # Data config (for processed paths)
     data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
-    proc_dir = Path(data_cfg.paths.processed)
-    ptb_idx_path = proc_dir / "ptbxl_index.json"
-    mit_idx_path = proc_dir / "mitbih_index.json"
-
-    if not ptb_idx_path.exists():
-        raise FileNotFoundError(f"Missing processed PTB-XL index at {ptb_idx_path}")
-
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
-    for m in ptb_index:
-        m.setdefault("source", "ptbxl")
-
-    mit_index = []
-    if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
-        for m in mit_index:
-            m.setdefault("source", "mitbih")
-
-    index = ptb_index + mit_index
-    if len(index) == 0:
-        raise RuntimeError("No samples found in processed indexes")
+    index = load_index(data_cfg.paths.processed)
 
     # Build labels map from corpus (same as train.py)
     labels = sorted({l for m in index for l in m["labels"]})
@@ -169,12 +149,8 @@ def main(cfg: DictConfig):
         rare_labels = [lab for lab, idx in labels_map.items() if counts[idx] <= thr]
         LOGGER.info("Auto-selected rare labels (count ≤ %d): %s", thr, rare_labels)
 
-    # patient-level split (reuse splitter for reproducibility)
-    def pid_key(m):
-        return f'{m.get("source","unk")}:{m["patient_id"]}'
-
-    pids = [pid_key(m) for m in index]
-    sp = patient_level_split(pids, train=0.8, val=0.1, test=0.1, seed=cfg.diffusion.seed)
+    # Same patient-level split as the classifiers: never learn from their val/test patients
+    sp = split_index(index, data_cfg.split)
 
     train_index = [index[i] for i in sp.train]
     val_index = [index[i] for i in sp.val]

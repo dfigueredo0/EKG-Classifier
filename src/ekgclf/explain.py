@@ -95,13 +95,13 @@ def main(cfg: DictConfig):
     head = MultiLabelHead(256, num_labels, bias_init=None)
     model = torch.nn.Sequential(body, head).eval()
 
-    # Load a small test slice
-    import json as _json
-    from ekgclf.data.splitter import patient_level_split
+    # Load a small slice of the same test split eval.py reports on
+    from ekgclf.data.splitter import load_index, split_index
+    from ekgclf.settings import DataConfig, load_yaml
 
-    index = _json.load(open("data/processed/ptbxl_index.json", "r", encoding="utf-8"))
-    pids = [m["patient_id"] for m in index]
-    sp = patient_level_split(pids, 0.8, 0.1, 0.1, seed=1337)
+    data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
+    index = load_index(data_cfg.paths.processed)
+    sp = split_index(index, data_cfg.split)
     samples = [index[i] for i in sp.test[:5]]
 
     out_dir = Path("reports/explanations")
