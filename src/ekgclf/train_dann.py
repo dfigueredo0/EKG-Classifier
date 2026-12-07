@@ -132,6 +132,12 @@ def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True):
     dl_val   = DataLoader(ds_val,   batch_size=eval_bs,  shuffle=False, **common)
     return dl_train, dl_val
 
+def grl_lambda(epoch, total_epochs, gamma=10.0, max_lambda=1.0):
+    """GRL lambda schedule (DANN paper): max_lambda * (2/(1+exp(-gamma*p)) - 1)."""
+    p = float(epoch) / float(total_epochs)
+    return float(max_lambda * (2.0 / (1.0 + np.exp(-gamma * p)) - 1.0))
+
+
 @hydra.main(version_base=None, config_path="../../configs", config_name="train_dann")
 def main(cfg: DictConfig):
     from ekgclf.settings import load_yaml, DataConfig, ModelConfig
@@ -225,18 +231,13 @@ def main(cfg: DictConfig):
         cfg_dict = OmegaConf.to_container(cfg, resolve=True)
         log_dict("config_train_dann", cfg_dict)
 
-    # lambda scheduling as in DANN paper
-    def grl_lambda(epoch, total_epochs):
-        p = float(epoch) / float(total_epochs)
-        return 2.0 / (1.0 + np.exp(-10 * p)) - 1.0
-
     for epoch in range(1, cfg.trainer.epochs + 1):
         model.train()
         total_loss = 0.0
         total_dom_loss = 0.0
         n_train = 0
 
-        lam = grl_lambda(epoch, cfg.trainer.epochs)
+        lam = grl_lambda(epoch, cfg.trainer.epochs, cfg.dann.grl_gamma, cfg.dann.grl_max)
 
         for xb, yb, db in dl_train:
             xb = to_device(xb, device)

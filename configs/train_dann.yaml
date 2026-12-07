@@ -18,6 +18,8 @@ class_weights:
 
 dann:
   domain_loss_weight: 0.5 # λ_dom
+  grl_gamma: 10 # steepness of the GRL lambda schedule
+  grl_max: 1.0 # asymptotic GRL lambda
 
 mlflow:
   enable: false
