@@ -66,15 +66,7 @@ def ensure_leads(
 
     # Derive aVR if requested and missing
     if "aVR" in canon_required and "aVR" not in present_idx and allow_derive_avr:
-        try:
-            avr = _derive_avr(sig, {l: i for i, l in zip(canon_present, canon_present)})
-        except Exception:
-            # try with original names too
-            orig_map = {l: i for i, l in enumerate(leads)}
-            if "I" in orig_map and "II" in orig_map:
-                avr = - (sig[:, orig_map["I"]] + sig[:, orig_map["II"]]) / 2.0
-            else:
-                avr = None
+        avr = _derive_avr(sig, canon_present) if {"I", "II"} <= set(canon_present) else None
         if avr is not None:
             # Append derived aVR
             sig = np.concatenate([sig, avr[:, None]], axis=1)
