@@ -120,14 +120,11 @@ def compute_class_weights(index: list[dict], labels_map: dict[str, int]) -> torc
     weights = 1.0 / np.clip(pos_freq, 1e-3, None)
     return torch.tensor(weights, dtype=torch.float32)
 
-def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True):
-    common = dict(
-        num_workers=8,
-        pin_memory=pin,
-        persistent_workers=True,
-        prefetch_factor=4,
-        drop_last=False,
-    )
+def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True, num_workers=8):
+    common = dict(num_workers=num_workers, pin_memory=pin, drop_last=False)
+    if num_workers > 0:
+        # Only valid with worker processes; DataLoader rejects them when num_workers=0.
+        common.update(persistent_workers=True, prefetch_factor=4)
     dl_train = DataLoader(ds_train, batch_size=train_bs, shuffle=True, **common)
     dl_val   = DataLoader(ds_val,   batch_size=eval_bs,  shuffle=False, **common)
     return dl_train, dl_val
@@ -185,9 +182,7 @@ def main(cfg: DictConfig):
 
     ds_train = EKGDomainDataset([index[i] for i in sp.train], labels_map)
     ds_val   = EKGDomainDataset([index[i] for i in sp.val], labels_map)
-    ds_test  = EKGDomainDataset([index[i] for i in sp.test], labels_map)
-    dl_test  = DataLoader(ds_test, batch_size=1, shuffle=False, num_workers=2)
-    
+
     device, autocast_ctx, scaler, backend_notes = setup_accelerator(cfg)
     LOGGER.info("Accelerator backend: %s", backend_notes)
 
@@ -195,7 +190,10 @@ def main(cfg: DictConfig):
     eval_bs  = getattr(getattr(cfg, "eval", None), "batch_size", 256)
     pin = isinstance(device, torch.device) and device.type == "cuda"
 
-    dl_train, dl_val = make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=pin)
+    num_workers = int(cfg.get("data", {}).get("num_workers", 8))
+    dl_train, dl_val = make_fast_loaders(
+        ds_train, ds_val, train_bs, eval_bs, pin=pin, num_workers=num_workers
+    )
 
     body = build_feature_extractor(model_cfg)
     cls_head = MultiLabelHead(in_features=256, num_classes=num_labels)
@@ -343,16 +341,15 @@ def main(cfg: DictConfig):
     plt.legend(); plt.tight_layout()
     plt.savefig(plots_dir / "loss.png", dpi=160); plt.close()
 
-    # “Accuracy” proxy (micro-F1)
+    # Domain loss (DANN's adversarial signal)
     plt.figure(figsize=(7,4))
-    plt.plot(history["acc"], label="train micro-F1")
-    plt.plot(history["val_acc"], label="val micro-F1")
-    plt.title("Micro-F1")
-    plt.xlabel("Epoch"); plt.ylabel("F1")
+    plt.plot(history["dom_loss"], label="train")
+    plt.plot(history["val_dom_loss"], label="val")
+    plt.title("Domain loss")
+    plt.xlabel("Epoch"); plt.ylabel("Cross-entropy")
     plt.legend(); plt.tight_layout()
-    plt.savefig(plots_dir / "micro_f1.png", dpi=160); plt.close()
-    
-    
+    plt.savefig(plots_dir / "dom_loss.png", dpi=160); plt.close()
+
     if run:
         import mlflow
         mlflow.end_run()
