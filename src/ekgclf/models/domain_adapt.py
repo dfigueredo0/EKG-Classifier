@@ -26,8 +26,8 @@ class DomainAdversarialNN(nn.Module):
             nn.Linear(hidden, 2)
         )
     
-    def forward(self, x, lambd=1.0):
-        return self.net(grad_reverse(x, lambd))
+    def forward(self, x):
+        return self.net(x)
     
 class DomainAdaptationModel(nn.Module):
     def __init__(self, body: nn.Module, cls_head: nn.Module, dom_head: nn.Module):
