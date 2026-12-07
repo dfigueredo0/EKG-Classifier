@@ -16,7 +16,7 @@ from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader, Dataset
 
-from ekgclf.data.splitter import patient_level_split
+from ekgclf.data.splitter import load_index, split_index
 from ekgclf.metrics import auroc_per_label
 from ekgclf.models.domain_adapt import DomainAdaptationModel, DomainAdversarialNN
 from ekgclf.models.head_multilabel import MultiLabelHead
@@ -111,14 +111,11 @@ def compute_class_weights(index: list[dict], labels_map: dict[str, int]) -> torc
     weights = 1.0 / np.clip(pos_freq, 1e-3, None)
     return torch.tensor(weights, dtype=torch.float32)
 
-def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True):
-    common = {
-        "num_workers": 8,
-        "pin_memory": pin,
-        "persistent_workers": True,
-        "prefetch_factor": 4,
-        "drop_last": False,
-    }
+def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True, num_workers=8):
+    common = {"num_workers": num_workers, "pin_memory": pin, "drop_last": False}
+    if num_workers > 0:
+        # Only valid with worker processes; DataLoader rejects them when num_workers=0.
+        common.update(persistent_workers=True, prefetch_factor=4)
     dl_train = DataLoader(ds_train, batch_size=train_bs, shuffle=True, **common)
     dl_val   = DataLoader(ds_val,   batch_size=eval_bs,  shuffle=False, **common)
     return dl_train, dl_val
@@ -140,44 +137,19 @@ def main(cfg: DictConfig):
     data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
     model_cfg = ModelConfig(**load_yaml(CFG_ROOT / "configs" / "model.yaml"))
 
-    proc_dir = Path(data_cfg.paths.processed)
-    ptb_idx_path = proc_dir / "ptbxl_index.json"
-    mit_idx_path = proc_dir / "mitbih_index.json"
-
-    if not ptb_idx_path.exists():
-        raise FileNotFoundError(f"Missing processed index at {ptb_idx_path}")
-
-    with open(ptb_idx_path, encoding="utf-8") as fh:
-        ptb_index = _json.load(fh)
-    for m in ptb_index:
-        m.setdefault("source", "ptbxl")
-
-    mit_index = []
-    if mit_idx_path.exists():
-        with open(mit_idx_path, encoding="utf-8") as fh:
-            mit_index = _json.load(fh)
-        for m in mit_index:
-            m.setdefault("source", "mitbih")
-
-    index = ptb_index + mit_index
-    if len(index) == 0:
-        raise RuntimeError("No samples found in processed indexes")
+    index = load_index(data_cfg.paths.processed)
 
     labels = sorted({l for m in index for l in m["labels"]})
     labels_map = {l: i for i, l in enumerate(labels)}
     num_labels = len(labels)
     LOGGER.info("Num labels: %d", num_labels)
 
-    # patient-level split
-    def pid_key(m):
-        return f'{m.get("source","unk")}:{m["patient_id"]}'
-
-    pids = [pid_key(m) for m in index]
-    sp = patient_level_split(pids, train=0.8, val=0.1, test=0.1, seed=cfg.trainer.seed)
+    # Patient-level split shared with eval.py/explain.py (configs/data.yaml `split`)
+    sp = split_index(index, data_cfg.split)
 
     ds_train = EKGDomainDataset([index[i] for i in sp.train], labels_map)
     ds_val   = EKGDomainDataset([index[i] for i in sp.val], labels_map)
-    
+
     device, autocast_ctx, scaler, backend_notes = setup_accelerator(cfg)
     LOGGER.info("Accelerator backend: %s", backend_notes)
 
@@ -185,7 +157,10 @@ def main(cfg: DictConfig):
     eval_bs  = getattr(getattr(cfg, "eval", None), "batch_size", 256)
     pin = isinstance(device, torch.device) and device.type == "cuda"
 
-    dl_train, dl_val = make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=pin)
+    num_workers = int(cfg.get("data", {}).get("num_workers", 8))
+    dl_train, dl_val = make_fast_loaders(
+        ds_train, ds_val, train_bs, eval_bs, pin=pin, num_workers=num_workers
+    )
 
     body = build_feature_extractor(model_cfg)
     cls_head = MultiLabelHead(in_features=256, num_classes=num_labels)
@@ -333,16 +308,15 @@ def main(cfg: DictConfig):
     plt.legend(); plt.tight_layout()
     plt.savefig(plots_dir / "loss.png", dpi=160); plt.close()
 
-    # “Accuracy” proxy (micro-F1)
+    # Domain loss (DANN's adversarial signal)
     plt.figure(figsize=(7,4))
-    plt.plot(history["acc"], label="train micro-F1")
-    plt.plot(history["val_acc"], label="val micro-F1")
-    plt.title("Micro-F1")
-    plt.xlabel("Epoch"); plt.ylabel("F1")
+    plt.plot(history["dom_loss"], label="train")
+    plt.plot(history["val_dom_loss"], label="val")
+    plt.title("Domain loss")
+    plt.xlabel("Epoch"); plt.ylabel("Cross-entropy")
     plt.legend(); plt.tight_layout()
-    plt.savefig(plots_dir / "micro_f1.png", dpi=160); plt.close()
-    
-    
+    plt.savefig(plots_dir / "dom_loss.png", dpi=160); plt.close()
+
     if run:
         import mlflow
         mlflow.end_run()

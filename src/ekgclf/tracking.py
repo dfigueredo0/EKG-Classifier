@@ -1,22 +1,10 @@
 from __future__ import annotations
 
-import hashlib
 import json
-from pathlib import Path
 from typing import Any
 
 import mlflow
 
-
-def sha1_file(path: Path) -> str:
-    h = hashlib.sha1()
-    with open(path, "rb") as f:
-        while True:
-            b = f.read(8192)
-            if not b:
-                break
-            h.update(b)
-    return h.hexdigest()
 
 def start_run(experiment: str, tracking_uri: str, run_name: str, tags: dict[str, Any] | None = None):
     mlflow.set_tracking_uri(tracking_uri)
