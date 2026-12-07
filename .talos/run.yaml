@@ -1,0 +1,21 @@
+productionBranch: main
+integrationBranch: development
+maxIterations: 3
+maxParallel: 1
+hooks:
+  sandbox:
+    onSandboxReady:
+      - command: uv pip install -q -e .
+        timeout: 600
+prompt: |
+  You are working AFK on EKG-Classifier issue #{{ISSUE_NUMBER}}: {{ISSUE_TITLE}}
+
+  {{ISSUE_BODY}}
+
+  Read AGENTS.md first and follow it. You are on the issue's feature branch, in
+  a sandbox with no GitHub access: commit your work on this branch with a
+  message that says why; don't push, and don't open a pull request.
+
+  `harness run` is the gate (the `harness` skill says how to read its verdict).
+  Run it before you hand back. When it passes, or when only an infra error
+  stands in the way, stop and output <promise>COMPLETE</promise>.
