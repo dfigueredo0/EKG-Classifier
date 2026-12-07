@@ -1,18 +1,18 @@
-PY=poetry run
+PY=uv run
 PKG=ekgclf
 
 .PHONY: setup lint format test train eval explain serve docker-build docker-run mlflow
 
 setup:
-	poetry install --no-interaction
+	uv sync
 	pre-commit install
 
 lint:
-	poetry run ruff check .
+	uv run ruff check .
 
 format:
-	poetry run ruff format .
-	poetry run isort .
+	uv run ruff format .
+	uv run isort .
 
 test:
 	$(PY) pytest -q --maxfail=1 --disable-warnings
