@@ -17,5 +17,6 @@ artifacts/
 coverage.xml
 
 *.lock
+!uv.lock
 *.log
 /.talos/runs/

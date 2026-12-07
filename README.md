@@ -41,7 +41,7 @@ The project includes:
 
 ## Installation
 
-This project uses **Python 3.11** and **Poetry** for dependency management.
+This project uses **Python 3.11** and **[uv](https://docs.astral.sh/uv/)** for dependency management.
 
 ### 1. Clone the repo
 
@@ -52,15 +52,14 @@ cd EKG-Classifier
 
 ### 2. Install dependencies
 ```bash
-poetry install
-pip install torch
+uv sync
 ```
 
 ### 3. Activate the environment
 ```bash
-poetry env activate
+source .venv/bin/activate
 ```
-Copy and Paste the printed command to active the environment.
+Or prefix commands with `uv run`.
 
 ---
 
@@ -91,7 +90,7 @@ Before training, convert raw WFDB records into normalized .npz files.
 
 PTB-XL
 ```bash
-poetry run python -m ekgclf.data.make_dataset `
+uv run python -m ekgclf.data.make_dataset `
     --raw data/raw/ptbxl `
     --out data/processed `
     --dataset ptbxl `
@@ -103,7 +102,7 @@ MIT-BIH
 MIT-BIH requires a CSV defining window slices (start/end times).
 Once prepared:
 ```bash
-poetry run python -m ekgclf.data.make_dataset `
+uv run python -m ekgclf.data.make_dataset `
     --raw data/raw/mitbih `
     --out data/processed `
     --dataset mitbih `
@@ -117,7 +116,7 @@ poetry run python -m ekgclf.data.make_dataset `
 Train the Domain-Adversarial Neural Network:
 
 ```bash
-poetry run python -m ekgclf.train_dann
+uv run python -m ekgclf.train_dann
 ```
 
 Training configuration is stored in:
@@ -148,7 +147,7 @@ Each processed ECG file is listed in ptbxl_index.json or mitbih_index.json.
 
 Run inference on any entry:
 ```bash
-poetry run python -m ekgclf.run_dann_demo --idx 1234
+uv run python -m ekgclf.run_dann_demo --idx 1234
 ```
 
 Output includes:
@@ -172,13 +171,13 @@ If `.npz`, it must include:
 
 Example:
 ```bash
-poetry run python -m ekgclf.run_dann_demo \
+uv run python -m ekgclf.run_dann_demo \
     --file examples/sample_ekg.npz
 ```
 
 or:
 ```bash
-poetry run python -m ekgclf.run_dann_demo \
+uv run python -m ekgclf.run_dann_demo \
     --file examples/custom_ecg.npy
 ```
 
