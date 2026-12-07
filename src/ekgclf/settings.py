@@ -70,8 +70,8 @@ def setup_logging(config_path: str | Path) -> None:
         cfg = yaml.safe_load(f)
     logging.config.dictConfig(cfg)
 
-def validate_splits(cfg: DataConfig) -> None:
-    s = cfg.split
+def validate_splits(cfg: DataConfig | Split) -> None:
+    s = cfg.split if isinstance(cfg, DataConfig) else cfg
     total = s.train + s.val + s.test
     if abs(total - 1.0) > 1e-6:
         raise ValueError(f"Split fractions must sum to 1.0 (got {total})")
