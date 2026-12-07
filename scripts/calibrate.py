@@ -1,10 +1,7 @@
 # scripts/calibrate.py
 import torch
 from torch import nn
-from torch.utils.data import DataLoader
-from ekgclf.model import build_model
-from ekgclf.data import build_val_dataset
-from ekgclf.metrics import compute_nll  # or implement here
+
 
 class ModelWithTemperature(nn.Module):
     def __init__(self, model):

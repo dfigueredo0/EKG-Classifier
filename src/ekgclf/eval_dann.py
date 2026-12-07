@@ -1,11 +1,12 @@
 # src/ekgclf/eval_dann.py
 
 import csv
+
 import torch
 
 from ekgclf.config import load_dann_config
-from ekgclf.train_dann import build_model
 from ekgclf.data import get_dataloaders
+from ekgclf.train_dann import build_model
 
 
 @torch.no_grad()
@@ -21,7 +22,6 @@ def main():
     rows = []
     for i, (x, y, d) in enumerate(dl_test):
         # Assuming batch_size=1 here; otherwise loop over batch
-        x = x
         logits, _ = model(x)
         probs = torch.softmax(logits, dim=-1)
         preds = torch.argmax(probs, dim=-1)

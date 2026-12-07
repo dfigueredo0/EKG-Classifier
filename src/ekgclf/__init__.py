@@ -1,1 +1,1 @@
-__all__ = ["train", "eval", "explain", "inference"]
+__all__ = ["eval", "explain", "inference", "train"]

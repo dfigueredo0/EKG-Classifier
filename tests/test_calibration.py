@@ -1,5 +1,7 @@
 import torch
+
 from ekgclf.calibration import TemperatureScaler
+
 
 def test_temperature_fit_runs():
     logits = torch.randn(64, 3)
