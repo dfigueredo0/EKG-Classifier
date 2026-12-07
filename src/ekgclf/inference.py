@@ -9,6 +9,16 @@ import torch
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.models.resnet1d import ResNet1D
 
+_NUMPY_SAFE_GLOBALS = [
+    np.ndarray,
+    np.dtype,
+    np._core.multiarray._reconstruct,
+    np.dtypes.Float32DType,
+    np.dtypes.Float64DType,
+    np.dtypes.Int64DType,
+]
+
+
 @dataclass
 class InferenceResult:
     probs: np.ndarray  # [B, L]
@@ -18,6 +28,7 @@ class InferenceResult:
 class InferenceEngine:
     def __init__(self, ckpt_path: str = "checkpoints/best.pt", device: Optional[str] = None, threshold: float = 0.5):
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        torch.serialization.add_safe_globals(_NUMPY_SAFE_GLOBALS)
         ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)
         self.labels_map = ckpt["labels_map"]
         num_labels = len(self.labels_map)
