@@ -11,7 +11,11 @@ import torch
 from ekgclf.train_dann import EKGDomainDataset, build_feature_extractor
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
+from ekgclf.data.make_dataset import process_record
 from ekgclf.settings import load_yaml, DataConfig, ModelConfig
+
+
+DEFAULT_DATA_CFG = Path(__file__).resolve().parents[2] / "configs" / "data.yaml"
 
 
 # -------------------------------------------------------------------
@@ -72,9 +76,17 @@ def load_full_index(data_cfg_path: Path) -> Tuple[list, Dict[str, int]]:
     return index, labels_map
 
 
-def load_external_signal(path: Path) -> torch.Tensor:
+def load_external_signal(
+    path: Path,
+    fs: float | None = None,
+    data_cfg_path: Path | None = None,
+) -> torch.Tensor:
     """
     Load an external .npz or .npy file and return a tensor shaped [1, C, T].
+
+    The signal is preprocessed exactly like training data (``process_record``):
+    resample from ``fs`` to ``signals.resample_hz``, bandpass, z-score.
+    ``fs`` defaults to the training rate; ``data_cfg_path`` defaults to configs/data.yaml.
 
     Expected:
       - .npz with key 'signals' shaped [T, C], OR
@@ -96,9 +108,30 @@ def load_external_signal(path: Path) -> torch.Tensor:
     if sig.ndim != 2:
         raise ValueError(f"Expected 2D array [T, C], got shape {sig.shape}")
 
-    # EKGDomainDataset does: torch.from_numpy(sig).float().transpose(0, 1)
-    # i.e. [T, C] -> [C, T]
-    x = torch.from_numpy(sig).float().transpose(0, 1)  # [C, T]
+    cfg = load_yaml(data_cfg_path or DEFAULT_DATA_CFG)
+    required = list(cfg["signals"]["required_leads"])
+    if sig.shape[1] != len(required):
+        raise ValueError(
+            f"Expected {len(required)} leads in order {required}, "
+            f"got C={sig.shape[1]} (array shape {sig.shape})"
+        )
+    if fs is None:
+        fs = cfg["signals"]["resample_hz"]
+    if fs <= 0:
+        raise ValueError(f"fs must be > 0, got {fs}")
+
+    rec = {
+        "signals": sig.astype(np.float64),
+        "fs": fs,
+        "leads": required,
+        "patient_id": None,
+        "labels": [],
+        "record_path": str(path),
+    }
+    sig = process_record(rec, cfg)["signals"]
+
+    # [T, C] -> [C, T]
+    x = torch.from_numpy(np.ascontiguousarray(sig)).float().transpose(0, 1)  # [C, T]
     return x.unsqueeze(0)  # [1, C, T]
 
 
@@ -159,6 +192,7 @@ def run_demo_file(
     ckpt_path: Path,
     project_root: Path,
     file_path: Path,
+    fs: float | None = None,
 ) -> None:
     """Run demo on an external .npz/.npy file with EKG signals."""
     model_cfg_path = project_root / "configs" / "model.yaml"
@@ -166,7 +200,9 @@ def run_demo_file(
     model, labels_map = build_model_and_labels(ckpt_path, model_cfg_path)
     inv_labels = {v: k for k, v in labels_map.items()}
 
-    x = load_external_signal(file_path)  # [1, C, T]
+    x = load_external_signal(
+        file_path, fs=fs, data_cfg_path=project_root / "configs" / "data.yaml"
+    )  # [1, C, T]
     logits_y, logits_d = model(x, lambda_grl=0.0)
 
     probs = torch.sigmoid(logits_y)[0]
@@ -216,6 +252,13 @@ def main():
         help="Path to external .npz/.npy file containing 'signals' [T, C]",
     )
 
+    ap.add_argument(
+        "--fs",
+        type=float,
+        default=None,
+        help="Sampling rate (Hz) of --file; default: training rate (signals.resample_hz)",
+    )
+
     args = ap.parse_args()
 
     ckpt_path = Path(args.ckpt).resolve()
@@ -224,7 +267,7 @@ def main():
     if args.idx is not None:
         run_demo_dataset(ckpt_path, project_root, args.idx)
     else:
-        run_demo_file(ckpt_path, project_root, Path(args.file).resolve())
+        run_demo_file(ckpt_path, project_root, Path(args.file).resolve(), args.fs)
 
 
 if __name__ == "__main__":
