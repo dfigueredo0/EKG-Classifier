@@ -12,7 +12,8 @@ import torch
 from omegaconf import DictConfig
 from hydra.utils import get_original_cwd
 
-from ekgclf.settings import setup_logging
+from ekgclf.data.splitter import load_index, split_index
+from ekgclf.settings import DataConfig, load_yaml, setup_logging
 
 LOGGER = logging.getLogger("ekgclf.explain")
 
@@ -95,9 +96,6 @@ def main(cfg: DictConfig):
     model = torch.nn.Sequential(body, head).eval()
 
     # Load a small slice of the test split train.py held out
-    from ekgclf.data.splitter import load_index, split_index
-    from ekgclf.settings import DataConfig, load_yaml
-
     data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
     index = load_index(data_cfg.paths.processed)
     sp = split_index(index, data_cfg)

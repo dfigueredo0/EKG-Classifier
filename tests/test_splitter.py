@@ -56,3 +56,15 @@ def test_split_rejects_fractions_that_do_not_sum_to_one(tmp_path):
 
     with pytest.raises(ValueError, match="sum to 1"):
         split_index(load_index(tmp_path), data_cfg)
+
+
+ENTRY_POINTS = ["train.py", "train_dann.py", "eval.py", "explain.py", "models/diffusion/train_diffusion.py"]
+
+
+@pytest.mark.parametrize("script", ENTRY_POINTS)
+def test_every_entry_point_splits_through_split_index(script):
+    # The split equality above only holds if no script rolls its own split again.
+    source = (REPO / "src" / "ekgclf" / script).read_text(encoding="utf-8")
+    assert "split_index(index, data_cfg)" in source
+    assert "load_index(data_cfg.paths.processed)" in source
+    assert "patient_level_split" not in source
