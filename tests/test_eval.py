@@ -83,3 +83,13 @@ def test_temperature_fitted_on_validation_changes_test_probabilities():
     )
 
     assert 0.5 < probs[0, 0] < 0.85
+
+
+def test_fixed_mode_with_empty_fixed_values_raises():
+    logits_val, y_val, logits_test = _separable_val_and_test()
+
+    with pytest.raises(ValueError, match="fixed_values"):
+        calibrate_and_threshold(
+            logits_val, y_val, logits_test,
+            calibration_method="none", threshold_mode="fixed", fixed_values=[],
+        )

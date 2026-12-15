@@ -15,7 +15,7 @@ from sklearn.metrics import confusion_matrix, f1_score
 from torch.utils.data import DataLoader, Dataset
 
 from ekgclf.calibration import TemperatureScaler
-from ekgclf.data.splitter import SplitIndices
+from ekgclf.data.splitter import SplitIndices, load_index, split_index
 from ekgclf.metrics import auroc_per_label, expected_calibration_error
 from ekgclf.settings import setup_logging
 from ekgclf.training_utils import select_device
@@ -89,8 +89,9 @@ def calibrate_and_threshold(
 
     Takes no test labels, so nothing here can be fitted on test.
     ``calibration_method``: 'temperature' scales the logits; anything else leaves them.
-    ``threshold_mode``: 'fixed' uses ``fixed_values[0]``; 'per_label_opt_f1' or 'optimal'
-    fits per-label F1 thresholds on validation; anything else uses 0.5.
+    ``threshold_mode``: 'fixed' uses ``fixed_values[0]`` (0.5 if None, ValueError if empty);
+    'per_label_opt_f1' or 'optimal' fits per-label F1 thresholds on validation;
+    anything else uses 0.5.
     """
     if calibration_method == "temperature":
         scaler = TemperatureScaler()
@@ -104,7 +105,11 @@ def calibrate_and_threshold(
     probs = torch.sigmoid(logits_test).numpy()
 
     if threshold_mode == "fixed":
-        thr = float((fixed_values or [0.5])[0])
+        if fixed_values is None:
+            fixed_values = [0.5]
+        if len(fixed_values) == 0:
+            raise ValueError("threshold mode 'fixed' needs at least one value in fixed_values")
+        thr = float(fixed_values[0])
     elif threshold_mode in ("per_label_opt_f1", "optimal"):
         thr = per_label_f1_thresholds(y_val.numpy(), probs_val)
     else:
@@ -129,8 +134,6 @@ def main(cfg: DictConfig):
 
     # Same index and patient split as training: calibrate on val, report on test.
     # Checked before the checkpoint load so a thin split fails with its own message.
-    from ekgclf.data.splitter import load_index, split_index
-
     index = load_index(data_cfg.paths.processed)
     sp = split_index(index, data_cfg.split)
     require_nonempty_splits(sp)
