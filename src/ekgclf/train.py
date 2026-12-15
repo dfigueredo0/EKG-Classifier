@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import f1_score
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
-from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
+from torch.utils.data import DataLoader, Dataset
 
 from ekgclf.utils.data_utils import make_class_balanced_sampler
 from ekgclf.data.augmentations import ECGAugment
@@ -279,12 +279,6 @@ def main(cfg: DictConfig):
     
     num_workers = OmegaConf.select(cfg, "data.num_workers", default=4)
     
-    srcs_train = np.array([m.get("source","ptbxl") for m in [index[i] for i in sp.train]])
-    n_ptb = (srcs_train == "ptbxl").sum()
-    n_mit = (srcs_train == "mitbih").sum()
-    w = np.where(srcs_train == "ptbxl", 1.0 / max(1, n_ptb), 1.0 / max(1, n_mit))
-    sampler = WeightedRandomSampler(w, num_samples=len(w), replacement=True)
-
     dl_train = build_train_loader(ds_train, cfg)
     
     _, dl_val = make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=pin)
