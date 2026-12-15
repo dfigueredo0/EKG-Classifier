@@ -2,6 +2,13 @@ productionBranch: main
 integrationBranch: development
 maxIterations: 3
 maxParallel: 1
+model: claude-opus-5-5
+plugins:
+  - review-all@home
+  - mattpocock-skills@claude-plugins-official
+  - ponytail@ponytail
+review:
+  reviewers: [/review-all]
 hooks:
   sandbox:
     onSandboxReady:
@@ -16,6 +23,20 @@ prompt: |
   a sandbox with no GitHub access: commit your work on this branch with a
   message that says why; don't push, and don't open a pull request.
 
+  Nobody is there to answer questions. Where a skill says to ask or confirm with
+  the user, decide yourself and note the decision in the pull request body.
+
+  Use the `mattpocock-skills:tdd` skill for every behaviour change.
+
   `harness run` is the gate (the `harness` skill says how to read its verdict).
-  Run it before you hand back. When it passes, or when only an infra error
-  stands in the way, stop and output <promise>COMPLETE</promise>.
+  Get it to pass and commit.
+
+  Then write the pull request body to `.talos/pr.md` with the
+  `mattpocock-skills:pr` skill. Put the size and a reading order first, write the
+  summary from the issue rather than the diff, and list what you deliberately
+  left out. Keep it under 60 lines. That file is gitignored; don't commit it.
+  Talos adds `Closes #n`, the verdict and the review below it, so don't write
+  "closes" or "fixes" before an issue number.
+
+  When the harness passes, or when only an infra error stands in the way, and
+  `.talos/pr.md` is written, stop and output <promise>COMPLETE</promise>.
