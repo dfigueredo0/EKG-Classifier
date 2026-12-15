@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import torch
 
+
 def confidence_gating(probs: torch.Tensor, threshold: float = 0.5) -> torch.Tensor:
     """Return accept mask [B] based on max probability per sample."""
     conf, _ = probs.max(dim=1)

@@ -1,5 +1,7 @@
 import numpy as np
-from ekgclf.data.transforms import resample, zscore, bandpass
+
+from ekgclf.data.transforms import bandpass, resample, zscore
+
 
 def test_resample_identity():
     x = np.random.randn(1000, 12).astype(np.float32)

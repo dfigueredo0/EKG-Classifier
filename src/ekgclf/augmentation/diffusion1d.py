@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 
+
 def main():
     ap = argparse.ArgumentParser(description="Class-conditioned 1-D diffusion (stub)")
     ap.add_argument("--mode", choices=["train", "sample"], required=True)

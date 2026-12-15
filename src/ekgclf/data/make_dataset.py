@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-import argparse, json, yaml, logging
+import argparse
+import json
+import logging
 from pathlib import Path
-from typing import Dict, List
 
 import numpy as np
+import yaml
 
+from ekgclf.data.mitbih import PTBXL_ORDER, iter_mitbih
 from ekgclf.data.ptbxl import iter_ptbxl
-from ekgclf.data.mitbih import iter_mitbih, PTBXL_ORDER
 from ekgclf.data.transforms import bandpass, ensure_leads, resample, zscore
 
 logging.basicConfig(level=logging.INFO)

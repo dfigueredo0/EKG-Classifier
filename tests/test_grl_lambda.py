@@ -15,6 +15,6 @@ def test_monotonic_and_approaches_max():
 
 
 def test_defaults_match_old_formula():
-    for e in range(0, 11):
+    for e in range(11):
         old = 2.0 / (1.0 + math.exp(-10 * e / 10)) - 1.0
         assert math.isclose(grl_lambda(e, 10), old, rel_tol=1e-9, abs_tol=1e-12)

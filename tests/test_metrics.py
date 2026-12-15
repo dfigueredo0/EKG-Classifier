@@ -1,5 +1,7 @@
 import numpy as np
-from ekgclf.metrics import expected_calibration_error, auroc_per_label, f1_per_label
+
+from ekgclf.metrics import auroc_per_label, expected_calibration_error, f1_per_label
+
 
 def test_ece_basic():
     y = np.array([[1,0],[0,1],[1,0],[0,1]])

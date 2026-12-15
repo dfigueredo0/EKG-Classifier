@@ -1,11 +1,12 @@
 # src/ekgclf/eval_dann.py
 
 import csv
+
 import torch
 
 from ekgclf.config import load_dann_config
-from ekgclf.train_dann import build_model
 from ekgclf.data import get_dataloaders
+from ekgclf.train_dann import build_model
 
 
 @torch.no_grad()

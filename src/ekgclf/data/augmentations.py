@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import random
+
 import numpy as np
 import torch
-import random
+
+
 class ECGAugment:
     def __init__(self,
                  amp_scale_range=(0.9, 1.1),

@@ -1,14 +1,17 @@
-import json
-import numpy as np
 from pathlib import Path
+
+import numpy as np
+
 from ekgclf.inference import InferenceEngine
+
 
 def test_inference_engine_smoke(tmp_path: Path):
     # Create fake ckpt
     labels_map = {"X": 0, "Y": 1}
     import torch
-    from ekgclf.models.resnet1d import ResNet1D
+
     from ekgclf.models.head_multilabel import MultiLabelHead
+    from ekgclf.models.resnet1d import ResNet1D
     model = torch.nn.Sequential(ResNet1D(), MultiLabelHead(256, len(labels_map)))
     ckpt = {"epoch": 0, "model": model.state_dict(), "labels_map": labels_map}
     ckpt_path = tmp_path / "best.pt"

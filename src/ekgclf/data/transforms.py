@@ -1,5 +1,4 @@
 import logging
-from typing import Tuple
 
 import numpy as np
 from scipy import signal
@@ -19,7 +18,7 @@ def bandpass(sig: np.ndarray, fs: int, low: float, high: float, order: int = 4) 
     b, a = signal.butter(order, [low / nyq, high / nyq], btype="band")
     return signal.filtfilt(b, a, sig, axis=0).astype(np.float32)
 
-def zscore(sig: np.ndarray, eps: float = 1e-6) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def zscore(sig: np.ndarray, eps: float = 1e-6) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     mean = sig.mean(axis=0, keepdims=True)
     std = sig.std(axis=0, keepdims=True)
     norm = (sig - mean) / (std + eps)

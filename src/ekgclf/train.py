@@ -1,32 +1,32 @@
 from __future__ import annotations
 
+import contextlib
+import importlib
 import json as _json
 import logging
-import contextlib, time, importlib
-import glob
 from pathlib import Path
-from typing import Tuple
 
 import hydra
+import matplotlib
 import numpy as np
 import torch
-import torch.nn as nn
-import matplotlib
+from torch import nn
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from sklearn.metrics import f1_score
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
+from sklearn.metrics import f1_score
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 
-from ekgclf.utils.data_utils import make_class_balanced_sampler
 from ekgclf.data.augmentations import ECGAugment
 from ekgclf.metrics import auroc_per_label
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.models.losses import BCEWithLogitsSmooth, FocalLossMultiLabel
 from ekgclf.models.resnet1d import ResNet1D
-from ekgclf.settings import ModelConfig, TrainConfig, setup_logging
+from ekgclf.settings import ModelConfig, setup_logging
 from ekgclf.tracking import log_dict, start_run
+from ekgclf.utils.data_utils import make_class_balanced_sampler
 
 LOGGER = logging.getLogger("ekgclf.train")
 
@@ -165,7 +165,7 @@ def to_device(x, device):
         return x.to(device, non_blocking=non_blocking)
     return x
 
-def build_model(cfg_m: ModelConfig, num_classes: int) -> Tuple[nn.Module, nn.Module]:
+def build_model(cfg_m: ModelConfig, num_classes: int) -> tuple[nn.Module, nn.Module]:
     body = ResNet1D(
         in_channels=cfg_m.model["in_channels"],
         base_channels=cfg_m.model["base_channels"],
@@ -209,7 +209,7 @@ def main(cfg: DictConfig):
     LOGGER.info("Train config: %s", OmegaConf.to_yaml(cfg))
 
     # Load other configs
-    from ekgclf.settings import load_yaml, DataConfig, ModelConfig
+    from ekgclf.settings import DataConfig, ModelConfig, load_yaml
     data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
     model_cfg = ModelConfig(**load_yaml(CFG_ROOT / "configs" / "model.yaml"))
 

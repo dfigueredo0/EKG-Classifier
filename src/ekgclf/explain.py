@@ -2,15 +2,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from pathlib import Path
-from typing import Iterable, Optional
 
 import hydra
 import numpy as np
 import torch
-from omegaconf import DictConfig
 from hydra.utils import get_original_cwd
+from omegaconf import DictConfig
 
 from ekgclf.settings import setup_logging
 
@@ -28,9 +26,9 @@ def _to_device(*tensors: torch.Tensor, device: torch.device) -> tuple[torch.Tens
 def integrated_gradients(
     model: torch.nn.Module,
     inputs: torch.Tensor,          # [B, C, T], requires_grad not needed by caller
-    baseline: Optional[torch.Tensor] = None,  # [B, C, T] or None -> zeros
+    baseline: torch.Tensor | None = None,  # [B, C, T] or None -> zeros
     steps: int = 64,
-    internal_batch_size: Optional[int] = None,
+    internal_batch_size: int | None = None,
     objective: str = "sum_probs",  # "sum_probs" | "max_prob" | "sum_logits"
 ) -> torch.Tensor:
     """
@@ -87,8 +85,8 @@ def main(cfg: DictConfig):
     labels_map = ckpt["labels_map"]
     num_labels = len(labels_map)
 
-    from ekgclf.models.resnet1d import ResNet1D
     from ekgclf.models.head_multilabel import MultiLabelHead
+    from ekgclf.models.resnet1d import ResNet1D
 
     body = ResNet1D()
     head = MultiLabelHead(256, num_labels, bias_init=None)
@@ -96,6 +94,7 @@ def main(cfg: DictConfig):
 
     # Load a small test slice
     import json as _json
+
     from ekgclf.data.splitter import patient_level_split
 
     index = _json.load(open("data/processed/ptbxl_index.json", "r", encoding="utf-8"))

@@ -1,15 +1,16 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, List
 
 import numpy as np
 
+
 @dataclass
 class SplitIndices:
-    train: List[int]
-    val: List[int]
-    test: List[int]
+    train: list[int]
+    val: list[int]
+    test: list[int]
 
 def patient_level_split(patient_ids: Iterable, train: float, val: float, test: float, seed: int) -> SplitIndices:
     """Deterministic patient-level split; prevents leakage."""

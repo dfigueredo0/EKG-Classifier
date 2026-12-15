@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
+from torch import nn
+
 
 class MultiLabelHead(nn.Module):
     def __init__(self, in_features: int, num_classes: int, bias: bool = True) -> None:

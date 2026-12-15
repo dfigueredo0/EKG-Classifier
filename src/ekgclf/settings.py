@@ -5,8 +5,9 @@ import logging.config
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
 from omegaconf import OmegaConf
+from pydantic import BaseModel, Field, field_validator
+
 
 class DataPaths(BaseModel):
     raw_ptbxl: str
