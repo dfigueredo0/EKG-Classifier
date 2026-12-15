@@ -14,10 +14,6 @@ from ekgclf.models.resnet1d import ResNet1D
 from ekgclf.settings import ModelConfig
 
 
-def _has_directml() -> bool:
-    return importlib.util.find_spec("torch_directml") is not None
-
-
 def select_device(device: str | None = None) -> torch.device:
     """The named device, or CUDA when available and CPU otherwise ("auto" or None)."""
     if device and device.lower() != "auto":
@@ -50,7 +46,7 @@ def setup_accelerator(cfg):
         scaler = torch.amp.GradScaler(enabled=use_amp)
         autocast_ctx = torch.amp.autocast(device_type="cuda", enabled=use_amp)
         return torch.device("cuda"), autocast_ctx, scaler, "torch.cuda (CUDA/ROCm)"
-    if _has_directml():  # Windows fallback for AMD; AMP not supported
+    if importlib.util.find_spec("torch_directml"):  # Windows fallback for AMD; AMP not supported
         import torch_directml
 
         return torch_directml.device(), contextlib.nullcontext(), None, "torch-directml (DirectML)"
