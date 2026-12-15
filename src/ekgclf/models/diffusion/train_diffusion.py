@@ -17,6 +17,7 @@ from torch.utils.data import Dataset, DataLoader
 
 from ekgclf.settings import DataConfig, load_yaml
 from ekgclf.data.splitter import patient_level_split
+from ekgclf.training_utils import select_device, tune_cuda_backends
 from ekgclf.models.diffusion.diffusion import SimpleUNet1D, SinusoidalTimeEmbedding
 
 LOGGER = logging.getLogger("ekgclf.diffusion")
@@ -115,19 +116,6 @@ class DiffusionEKGDataset(Dataset):
 
         return x.float(), y
 
-def _setup_device():
-    if torch.cuda.is_available():
-        dev = torch.device("cuda")
-        torch.backends.cudnn.benchmark = True
-        try:
-            torch.set_float32_matmul_precision("high")
-        except Exception:
-            pass
-    else:
-        dev = torch.device("cpu")
-    return dev
-
-
 @hydra.main(version_base=None, config_path="../../../../configs", config_name="diffusion")
 def main(cfg: DictConfig):
     CFG_ROOT = Path(get_original_cwd())
@@ -225,7 +213,9 @@ def main(cfg: DictConfig):
         len(labels_map),
     )
 
-    device = _setup_device()
+    device = select_device()
+    if device.type == "cuda":
+        tune_cuda_backends()
     model = model.to(device)
     sched = DiffusionSchedule(
         betas=sched.betas.to(device),

@@ -13,6 +13,7 @@ from omegaconf import DictConfig
 from hydra.utils import get_original_cwd
 
 from ekgclf.settings import setup_logging
+from ekgclf.training_utils import select_device
 
 LOGGER = logging.getLogger("ekgclf.explain")
 
@@ -20,10 +21,6 @@ def _forward_probs(model: torch.nn.Module, x: torch.Tensor) -> torch.Tensor:
     """Return sigmoid probs [B, L] given inputs [B, C, T]."""
     logits = model(x)  # [B, L]
     return torch.sigmoid(logits)
-
-@torch.no_grad()
-def _to_device(*tensors: torch.Tensor, device: torch.device) -> tuple[torch.Tensor, ...]:
-    return tuple(t.to(device) for t in tensors)
 
 def integrated_gradients(
     model: torch.nn.Module,
@@ -106,7 +103,7 @@ def main(cfg: DictConfig):
     out_dir = Path("reports/explanations")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    device = torch.device(device="cuda" if torch.cuda.is_available() else "cpu")
+    device = select_device()
     model.to(device)
 
     for s in samples:

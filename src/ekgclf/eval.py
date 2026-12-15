@@ -18,6 +18,7 @@ from sklearn.metrics import f1_score, roc_auc_score, confusion_matrix
 from ekgclf.calibration import TemperatureScaler
 from ekgclf.metrics import auroc_per_label, expected_calibration_error, f1_per_label
 from ekgclf.settings import setup_logging
+from ekgclf.training_utils import build_feature_extractor, select_device
 
 LOGGER = logging.getLogger("ekgclf.eval")
 
@@ -69,18 +70,16 @@ def main(cfg: DictConfig):
     # naive split like in train.py
     from ekgclf.data.splitter import patient_level_split
 
-    pin = bool(torch.cuda.is_available())
+    pin = select_device().type == "cuda"
     pids = [m["patient_id"] for m in index]
     sp = patient_level_split(pids, 0.8, 0.1, 0.1, seed=data_cfg.split.seed)
     ds = EvalDataset([index[i] for i in sp.test], labels_map)
     dl = DataLoader(ds, batch_size=cfg.eval.batch_size, shuffle=False, num_workers=4, pin_memory=pin)
 
     # Rebuild model and load weights
-    from ekgclf.models.resnet1d import ResNet1D
     from ekgclf.models.head_multilabel import MultiLabelHead
 
-    body = ResNet1D(in_channels=model_cfg.model["in_channels"], base_channels=model_cfg.model["base_channels"], blocks=tuple(model_cfg.model["blocks"]), kernel_size=model_cfg.model["kernel_size"], stride=model_cfg.model["stride"], 
-                    downsample=model_cfg.model["downsample"], dropout=model_cfg.model["dropout"],)
+    body = build_feature_extractor(model_cfg)
     head = MultiLabelHead(256, num_labels)
     model = torch.nn.Sequential(body, head)
     missing, unexpected = model.load_state_dict(ckpt["model"], strict=True)
