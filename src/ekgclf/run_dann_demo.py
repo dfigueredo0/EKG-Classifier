@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import argparse
-import json as _json
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from ekgclf.data.make_dataset import process_record
+from ekgclf.data.splitter import load_index
 from ekgclf.models.domain_adapt import DomainAdaptationModel, DomainAdversarialNN
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.settings import DataConfig, ModelConfig, load_yaml
@@ -48,30 +48,7 @@ def build_model_and_labels(
 def load_full_index(data_cfg_path: Path) -> tuple[list, dict[str, int]]:
     """Load combined PTB-XL + MIT-BIH index and build labels_map (like train_dann)."""
     data_cfg = DataConfig(**load_yaml(data_cfg_path))
-    proc_dir = Path(data_cfg.paths.processed)
-
-    ptb_idx_path = proc_dir / "ptbxl_index.json"
-    mit_idx_path = proc_dir / "mitbih_index.json"
-
-    if not ptb_idx_path.exists():
-        raise FileNotFoundError(f"Missing processed index at {ptb_idx_path}")
-
-    with open(ptb_idx_path, encoding="utf-8") as fh:
-        ptb_index = _json.load(fh)
-    for m in ptb_index:
-        m.setdefault("source", "ptbxl")
-
-    mit_index = []
-    if mit_idx_path.exists():
-        with open(mit_idx_path, encoding="utf-8") as fh:
-            mit_index = _json.load(fh)
-        for m in mit_index:
-            m.setdefault("source", "mitbih")
-
-    index = ptb_index + mit_index
-    if not index:
-        raise RuntimeError("No samples found in processed indexes")
-
+    index = load_index(data_cfg.paths.processed)
     labels = sorted({l for m in index for l in m["labels"]})
     labels_map = {l: i for i, l in enumerate(labels)}
     return index, labels_map
