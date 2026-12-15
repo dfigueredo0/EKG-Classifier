@@ -92,7 +92,6 @@ def setup_accelerator(cfg):
     """
 
     if _has_torch_cuda():  # NVIDIA CUDA or AMD ROCm (HIP) — both surface as torch.cuda
-        import torch
         device = torch.device("cuda")
         # Backend perf toggles (safe on ROCm; TF32 will be ignored on AMD)
         torch.backends.cudnn.benchmark = True
@@ -113,7 +112,6 @@ def setup_accelerator(cfg):
         notes = "torch-directml (DirectML)"
         return device, autocast_ctx, scaler, notes
     else:
-        import torch
         device = torch.device("cpu")
         scaler = None
         autocast_ctx = contextlib.nullcontext()
