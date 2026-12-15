@@ -8,7 +8,8 @@ from typing import Dict, Tuple
 import numpy as np
 import torch
 
-from ekgclf.train_dann import EKGDomainDataset, build_feature_extractor
+from ekgclf.train_dann import EKGDomainDataset
+from ekgclf.training_utils import build_resnet1d
 from ekgclf.models.head_multilabel import MultiLabelHead
 from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
 from ekgclf.data.make_dataset import process_record
@@ -36,7 +37,7 @@ def build_model_and_labels(
     num_labels = len(labels_map)
 
     # Build model body + heads (same layout as training)
-    body = build_feature_extractor(model_cfg)
+    body = build_resnet1d(model_cfg)
     cls_head = MultiLabelHead(in_features=256, num_classes=num_labels)
     dom_head = DomainAdversarialNN(in_features=256, hidden=128)
     model = DomainAdaptationModel(body, cls_head, dom_head)

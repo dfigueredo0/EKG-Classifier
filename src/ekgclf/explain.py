@@ -13,6 +13,7 @@ from omegaconf import DictConfig
 from hydra.utils import get_original_cwd
 
 from ekgclf.settings import setup_logging
+from ekgclf.training_utils import select_device
 
 LOGGER = logging.getLogger("ekgclf.explain")
 
@@ -106,7 +107,7 @@ def main(cfg: DictConfig):
     out_dir = Path("reports/explanations")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    device = torch.device(device="cuda" if torch.cuda.is_available() else "cpu")
+    device = select_device()
     model.to(device)
 
     for s in samples:
