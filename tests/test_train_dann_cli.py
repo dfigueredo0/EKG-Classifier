@@ -34,7 +34,7 @@ def test_one_epoch_run_writes_checkpoint_and_plots(tmp_path: Path):
             sys.executable, "-m", "ekgclf.train_dann",
             "trainer.epochs=1",
             "trainer.batch_size=8",
-            "trainer.num_workers=0",
+            "data.num_workers=0",
             f"trainer.checkpoint_dir={ckpt_dir}",
             "mlflow.enable=false",
             f"hydra.run.dir={run_dir}",

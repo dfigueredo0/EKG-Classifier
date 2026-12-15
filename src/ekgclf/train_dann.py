@@ -120,7 +120,7 @@ def compute_class_weights(index: list[dict], labels_map: dict[str, int]) -> torc
     weights = 1.0 / np.clip(pos_freq, 1e-3, None)
     return torch.tensor(weights, dtype=torch.float32)
 
-def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True, num_workers=8):
+def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin, num_workers):
     common = dict(num_workers=num_workers, pin_memory=pin, drop_last=False)
     if num_workers > 0:  # both options are rejected by DataLoader with no workers
         common.update(persistent_workers=True, prefetch_factor=4)
@@ -190,7 +190,7 @@ def main(cfg: DictConfig):
     pin = isinstance(device, torch.device) and device.type == "cuda"
 
     dl_train, dl_val = make_fast_loaders(
-        ds_train, ds_val, train_bs, eval_bs, pin=pin, num_workers=cfg.trainer.num_workers
+        ds_train, ds_val, train_bs, eval_bs, pin=pin, num_workers=cfg.data.num_workers
     )
 
     body = build_feature_extractor(model_cfg)

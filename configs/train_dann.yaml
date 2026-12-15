@@ -7,7 +7,6 @@ trainer:
   lr_scheduler: 'cosine'
   amp: true
   seed: 42
-  num_workers: 8
   checkpoint_dir: 'checkpoints/dann'
 
 loss:
