@@ -1,5 +1,5 @@
 productionBranch: main
-integrationBranch: development
+integrationBranch: experiment/v2-prompt
 maxIterations: 3
 maxParallel: 1
 hooks:
@@ -16,6 +16,20 @@ prompt: |
   a sandbox with no GitHub access: commit your work on this branch with a
   message that says why; don't push, and don't open a pull request.
 
-  `harness run` is the gate (the `harness` skill says how to read its verdict).
-  Run it before you hand back. When it passes, or when only an infra error
-  stands in the way, stop and output <promise>COMPLETE</promise>.
+  Nobody is there to answer questions. Where a skill says to ask or confirm with
+  the user, decide yourself and note the decision in the pull request body.
+
+  1. Use the `tdd` skill for every behaviour change.
+  2. `harness run` is the gate (the `harness` skill says how to read its
+     verdict). Get it to pass and commit.
+  3. Run the `review-all` skill with the fixed point
+     `origin/experiment/v2-prompt`. Fix what it finds, run `harness run` again
+     and commit. If you disagree with a finding, leave it and say why in the
+     pull request body.
+  4. Write the pull request body with the `pr` skill to `.talos/runs/pr.md`.
+     That path is gitignored; don't commit it. Put the size and a reading order
+     first, write the summary from the issue rather than the diff, and list what
+     you deliberately left out.
+
+  When the harness passes, or when only an infra error stands in the way, and
+  `.talos/runs/pr.md` is written, stop and output <promise>COMPLETE</promise>.
