@@ -2,6 +2,7 @@ productionBranch: main
 integrationBranch: experiment/v2-prompt
 maxIterations: 3
 maxParallel: 1
+model: claude-opus-5-5
 hooks:
   sandbox:
     onSandboxReady:
