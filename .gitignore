@@ -20,3 +20,4 @@ coverage.xml
 !uv.lock
 *.log
 /.talos/runs/
+/.talos/pr.md

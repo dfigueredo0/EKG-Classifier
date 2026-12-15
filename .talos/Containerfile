@@ -28,5 +28,5 @@ RUN uv venv /opt/venv \
     && uv pip install --no-cache \
         numpy scipy pandas wfdb scikit-learn hydra-core==1.3.2 pydantic mlflow fastapi \
         "uvicorn[standard]" matplotlib tqdm pyyaml prometheus-client python-dotenv \
-        omegaconf==2.3.0 pytest pytest-cov ruff
+        omegaconf==2.3.0 pytest pytest-cov ruff "httpx>=0.27,<1"
 WORKDIR /home/agent
