@@ -149,24 +149,9 @@ def main(cfg: DictConfig):
     data_cfg = DataConfig(**load_yaml(CFG_ROOT / "configs" / "data.yaml"))
     model_cfg = ModelConfig(**load_yaml(CFG_ROOT / "configs" / "model.yaml"))
 
-    proc_dir = Path(data_cfg.paths.processed)
-    ptb_idx_path = proc_dir / "ptbxl_index.json"
-    mit_idx_path = proc_dir / "mitbih_index.json"
+    from ekgclf.data.splitter import load_index
 
-    if not ptb_idx_path.exists():
-        raise FileNotFoundError(f"Missing processed index at {ptb_idx_path}")
-
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
-    for m in ptb_index:
-        m.setdefault("source", "ptbxl")
-
-    mit_index = []
-    if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
-        for m in mit_index:
-            m.setdefault("source", "mitbih")
-
-    index = ptb_index + mit_index
+    index = load_index(data_cfg.paths.processed)
     if len(index) == 0:
         raise RuntimeError("No samples found in processed indexes")
 
