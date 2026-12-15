@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 
 import hydra
@@ -14,6 +15,7 @@ from sklearn.metrics import confusion_matrix, f1_score
 from torch.utils.data import DataLoader, Dataset
 
 from ekgclf.calibration import TemperatureScaler
+from ekgclf.data.splitter import SplitIndices, load_index, split_index
 from ekgclf.metrics import auroc_per_label, expected_calibration_error
 from ekgclf.settings import setup_logging
 from ekgclf.training_utils import select_device
@@ -48,17 +50,71 @@ def predict_logits(model: torch.nn.Module, dl: DataLoader) -> tuple[torch.Tensor
             ys.append(yb)
     return torch.cat(logits_acc, dim=0), torch.cat(ys, dim=0)
 
+def require_nonempty_splits(splits: SplitIndices) -> None:
+    """Raise if the validation or test split is empty: eval fits on one and reports on the other."""
+    for name in ("val", "test"):
+        if not getattr(splits, name):
+            raise ValueError(
+                f"The {name} split is empty: the processed index has too few patients "
+                f"for the configured train/val/test fractions."
+            )
+
 def per_label_f1_thresholds(y_true: np.ndarray, probs: np.ndarray) -> np.ndarray:
-    """Per-label threshold on a 0.05..0.95 grid maximizing F1 on (y_true, probs)."""
+    """Per-label threshold on a 0.05..0.95 grid maximizing F1 on (y_true, probs).
+
+    A label with no positives in ``y_true`` keeps 0.5: every threshold scores F1 = 0 there.
+    """
     grid = np.linspace(0.05, 0.95, 19)
     thr = np.full(probs.shape[1], 0.5)
     for i in range(probs.shape[1]):
+        if not y_true[:, i].any():
+            continue
         best_f = -1.0
         for t in grid:
             f = f1_score(y_true[:, i], (probs[:, i] >= t).astype(int), zero_division=0)
             if f > best_f:
                 best_f, thr[i] = f, t
     return thr
+
+def calibrate_and_threshold(
+    logits_val: torch.Tensor,
+    y_val: torch.Tensor,
+    logits_test: torch.Tensor,
+    *,
+    calibration_method: str,
+    threshold_mode: str,
+    fixed_values: Sequence[float] | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fit calibration and thresholds on validation; return test probabilities and predictions.
+
+    Takes no test labels, so nothing here can be fitted on test.
+    ``calibration_method``: 'temperature' scales the logits; anything else leaves them.
+    ``threshold_mode``: 'fixed' uses ``fixed_values[0]`` (0.5 if None, ValueError if empty);
+    'per_label_opt_f1' or 'optimal' fits per-label F1 thresholds on validation;
+    anything else uses 0.5.
+    """
+    if calibration_method == "temperature":
+        scaler = TemperatureScaler()
+        scaler.fit(logits_val, y_val)
+        scaler.eval()
+        with torch.no_grad():
+            logits_val = scaler(logits_val)
+            logits_test = scaler(logits_test)
+
+    probs_val = torch.sigmoid(logits_val).numpy()
+    probs = torch.sigmoid(logits_test).numpy()
+
+    if threshold_mode == "fixed":
+        if fixed_values is None:
+            fixed_values = [0.5]
+        if len(fixed_values) == 0:
+            raise ValueError("threshold mode 'fixed' needs at least one value in fixed_values")
+        thr = float(fixed_values[0])
+    elif threshold_mode in ("per_label_opt_f1", "optimal"):
+        thr = per_label_f1_thresholds(y_val.numpy(), probs_val)
+    else:
+        thr = 0.5
+    return probs, (probs >= thr).astype(int)
 
 @hydra.main(version_base=None, config_path="../../configs", config_name="eval")
 def main(cfg: DictConfig):
@@ -76,16 +132,16 @@ def main(cfg: DictConfig):
     setup_logging(CFG_ROOT / "configs" / "logging.yaml")
     LOGGER.info("Eval config: %s", OmegaConf.to_yaml(cfg))
 
+    # Same index and patient split as training: calibrate on val, report on test.
+    # Checked before the checkpoint load so a thin split fails with its own message.
+    index = load_index(data_cfg.paths.processed)
+    sp = split_index(index, data_cfg.split)
+    require_nonempty_splits(sp)
+
     # Load checkpoint
     ckpt = torch.load(CKPT_PATH, map_location="cpu")
     labels_map = ckpt["labels_map"]
     num_labels = len(labels_map)
-
-    # Same index and patient split as training: calibrate on val, report on test
-    from ekgclf.data.splitter import load_index, split_index
-
-    index = load_index(data_cfg.paths.processed)
-    sp = split_index(index, data_cfg.split)
 
     pin = select_device().type == "cuda"
 
@@ -110,28 +166,16 @@ def main(cfg: DictConfig):
     logits_val_t, y_val_t = predict_logits(model, dl_val)
     logits_t, y_true_t = predict_logits(model, dl)
 
-    # Calibration (temperature), fitted on val
-    if cfg.eval.calibration.method == "temperature":
-        scaler = TemperatureScaler()
-        scaler.fit(logits_val_t, y_val_t)
-        scaler.eval()
-        with torch.no_grad():
-            logits_val_t = scaler(logits_val_t)
-            logits_t = scaler(logits_t)
-
-    probs_val = torch.sigmoid(logits_val_t).numpy()
-    probs = torch.sigmoid(logits_t).numpy()
+    # Calibration and thresholds are fitted on val, applied to test
+    probs, y_pred = calibrate_and_threshold(
+        logits_val_t,
+        y_val_t,
+        logits_t,
+        calibration_method=cfg.eval.calibration.method,
+        threshold_mode=cfg.eval.thresholds.mode,
+        fixed_values=cfg.eval.thresholds.get("fixed_values"),
+    )
     y_true = y_true_t.numpy()
-
-    # Thresholding, chosen on val
-    if cfg.eval.thresholds.mode == "fixed":
-        vals = getattr(cfg.eval.thresholds, "fixed_values", [0.5])
-        thr = float(vals[0])
-    elif cfg.eval.thresholds.mode in ("per_label_opt_f1", "optimal"):
-        thr = per_label_f1_thresholds(y_val_t.numpy(), probs_val)
-    else:
-        thr = 0.5
-    y_pred = (probs >= thr).astype(int)
 
     class_names = getattr(ds, "CLASS_NAMES", None)
     if not class_names:
