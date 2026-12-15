@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import numpy as np
-from sklearn.metrics import roc_auc_score, f1_score, precision_recall_fscore_support
+from sklearn.metrics import f1_score, roc_auc_score
+
 
 def auroc_per_label(y_true, y_prob):
     y_true = np.asarray(y_true)

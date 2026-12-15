@@ -1,6 +1,8 @@
 import torch
-from ekgclf.models.resnet1d import ResNet1D
+
 from ekgclf.models.head_multilabel import MultiLabelHead
+from ekgclf.models.resnet1d import ResNet1D
+
 
 def test_forward_shapes():
     body = ResNet1D(in_channels=12)

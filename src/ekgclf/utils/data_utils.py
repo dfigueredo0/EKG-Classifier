@@ -3,6 +3,7 @@ import numpy as np
 import torch
 from torch.utils.data import WeightedRandomSampler
 
+
 def make_class_balanced_sampler(dataset):
     """
     Compute per-sample weights = sum of inverse label frequencies for each sample.

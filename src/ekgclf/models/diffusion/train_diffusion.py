@@ -1,23 +1,22 @@
 from __future__ import annotations
 
+import contextlib
 import json as _json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Dict
 
 import hydra
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from hydra.utils import get_original_cwd
 from omegaconf import DictConfig, OmegaConf
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import DataLoader, Dataset
 
-from ekgclf.settings import DataConfig, load_yaml
 from ekgclf.data.splitter import patient_level_split
-from ekgclf.models.diffusion.diffusion import SimpleUNet1D, SinusoidalTimeEmbedding
+from ekgclf.models.diffusion.diffusion import SimpleUNet1D
+from ekgclf.settings import DataConfig, load_yaml
 
 LOGGER = logging.getLogger("ekgclf.diffusion")
 
@@ -57,9 +56,9 @@ class DiffusionEKGDataset(Dataset):
 
     def __init__(
         self,
-        index: List[dict],
-        labels_map: Dict[str, int],
-        target_labels: List[str],
+        index: list[dict],
+        labels_map: dict[str, int],
+        target_labels: list[str],
         segment_len: int = 2048,
         max_segments_per_record: int = 4,
     ):
@@ -94,7 +93,7 @@ class DiffusionEKGDataset(Dataset):
         meta = self.index[ridx]
         npz = np.load(meta["npz"])
         sig = npz["signals"]  # [T, C]
-        T_total, C = sig.shape
+        T_total = sig.shape[0]
         # time-major → channel-first
         x = sig.T  # [C, T]
 
@@ -119,10 +118,8 @@ def _setup_device():
     if torch.cuda.is_available():
         dev = torch.device("cuda")
         torch.backends.cudnn.benchmark = True
-        try:
+        with contextlib.suppress(RuntimeError, AttributeError):  # optional perf toggles
             torch.set_float32_matmul_precision("high")
-        except Exception:
-            pass
     else:
         dev = torch.device("cpu")
     return dev
@@ -146,13 +143,13 @@ def main(cfg: DictConfig):
     if not ptb_idx_path.exists():
         raise FileNotFoundError(f"Missing processed PTB-XL index at {ptb_idx_path}")
 
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
+    ptb_index = _json.loads(Path(ptb_idx_path).read_text(encoding="utf-8"))
     for m in ptb_index:
         m.setdefault("source", "ptbxl")
 
     mit_index = []
     if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
+        mit_index = _json.loads(Path(mit_idx_path).read_text(encoding="utf-8"))
         for m in mit_index:
             m.setdefault("source", "mitbih")
 

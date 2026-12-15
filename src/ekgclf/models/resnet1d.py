@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
+
 
 class BasicBlock1D(nn.Module):
     expansion: int = 1
@@ -63,7 +64,7 @@ class BasicBlock1D(nn.Module):
         return out
     
 class ResNet1D(nn.Module):
-    def __init__(self, in_channels=12, base_channels=64, blocks=[2, 2, 2, 2], kernel_size=7, stride=2, downsample=True, dropout=0.1, global_pool="avg", feat_dim=256) -> None:
+    def __init__(self, in_channels=12, base_channels=64, blocks=(2, 2, 2, 2), kernel_size=7, stride=2, downsample=True, dropout=0.1, global_pool="avg", feat_dim=256) -> None:
         super().__init__()
         padding = (kernel_size - 1) // 2
         self.stem = nn.Sequential(
