@@ -34,7 +34,7 @@ def _rhythm_intervals(rec_id: str, fs: float, root: Path) -> list[tuple[int,int,
     # Read beat/rhythm annotations (extension 'atr')
     try:
         ann = wfdb.rdann(str(root / rec_id), "atr")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 -- skip any unreadable annotation file; wfdb raises no common base exception
         LOG.warning("No annotations for %s: %s", rec_id, e)
         return []
     # Build change points based on aux_note rhythm change markers
@@ -79,13 +79,12 @@ def main():
         for rec in ids:
             try:
                 r = wfdb.rdrecord(str(root / rec))
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 -- skip any unreadable record; wfdb raises no common base exception
                 LOG.warning("Skip %s: cannot read record (%s)", rec, e)
                 continue
             fs = float(r.fs)
-            dur_s = r.sig_len / fs
-            win_n = int(round(args.win * fs))
-            stride_n = int(round(args.stride * fs))
+            win_n = round(args.win * fs)
+            stride_n = round(args.stride * fs)
 
             intervals = _rhythm_intervals(rec, fs, root)
             if not intervals:

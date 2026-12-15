@@ -46,7 +46,7 @@ def scale(x: np.ndarray, min_s: float = 0.9, max_s: float = 1.1) -> np.ndarray:
     return (x * s).astype(np.float32)
 
 def time_warp(x: np.ndarray, max_ratio: float = 0.05) -> np.ndarray:
-    t, c = x.shape
+    t, _ = x.shape
     max_shift = int(t * max_ratio)
     shift = np.random.randint(-max_shift, max_shift + 1)
     if shift == 0:

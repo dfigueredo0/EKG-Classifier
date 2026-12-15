@@ -46,9 +46,7 @@ def _lift_mitbih_to_required(rec: dict, cfg: dict) -> dict:
     MIT-BIH records provide 1-2 channels; we place them into a 12-lead frame (PTB-XL order),
     zero-fill missing, and update rec['leads'] so ensure_leads works unmodified.
     """
-    required = cfg["signals"]["required_leads"]
     # Build a 12-lead frame and install any present channels (II/V1)
-    present = [nm for nm in rec["leads"]]
     # signals are [T, Csrc]; transpose to [Csrc, T] to place; then back to [T, 12]
     x = rec["signals"].T  # [Csrc, T]
     T = x.shape[1]
@@ -96,7 +94,7 @@ def main():
             if args.dataset == "mitbih":
                 rec = _lift_mitbih_to_required(rec, cfg)
             proc = process_record(rec, cfg)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 -- skip any unprocessable record; wfdb and process_record raise no common base exception
             LOGGER.warning("Skip %s due to %s", rec.get("record_path"), e)
             continue
         

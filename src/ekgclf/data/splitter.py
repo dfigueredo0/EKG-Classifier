@@ -18,9 +18,8 @@ def patient_level_split(patient_ids: Iterable, train: float, val: float, test: f
     rng = np.random.default_rng(seed)
     rng.shuffle(ids)
     n = len(ids)
-    n_train = int(round(n * train))
-    n_val = int(round(n * val))
-    n_test = n - n_train - n_val
+    n_train = round(n * train)
+    n_val = round(n * val)
     train_ids = set(ids[:n_train].tolist())
     val_ids = set(ids[n_train : n_train + n_val].tolist())
     test_ids = set(ids[n_train + n_val :].tolist())

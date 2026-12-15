@@ -55,13 +55,15 @@ def load_full_index(data_cfg_path: Path) -> tuple[list, dict[str, int]]:
     if not ptb_idx_path.exists():
         raise FileNotFoundError(f"Missing processed index at {ptb_idx_path}")
 
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
+    with open(ptb_idx_path, encoding="utf-8") as f:
+        ptb_index = _json.load(f)
     for m in ptb_index:
         m.setdefault("source", "ptbxl")
 
     mit_index = []
     if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
+        with open(mit_idx_path, encoding="utf-8") as f:
+            mit_index = _json.load(f)
         for m in mit_index:
             m.setdefault("source", "mitbih")
 

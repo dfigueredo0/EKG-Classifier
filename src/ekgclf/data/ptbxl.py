@@ -109,7 +109,7 @@ def iter_ptbxl(
         rec_path = root / row[fn_col]
         try:
             sig, fs, leads = read_wfdb_record(rec_path)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 -- skip any unreadable record; wfdb raises no common base exception
             LOGGER.warning("Skipping %s due to %s", rec_path, e)
             continue
 

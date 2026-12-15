@@ -63,7 +63,8 @@ def main(cfg: DictConfig):
     # Load index and build test set
     import json as _json
 
-    index = _json.load(open(IDX_PATH, "r", encoding="utf-8"))
+    with open(IDX_PATH, encoding="utf-8") as f:
+        index = _json.load(f)
     # naive split like in train.py
     from ekgclf.data.splitter import patient_level_split
 
@@ -81,8 +82,7 @@ def main(cfg: DictConfig):
                     downsample=model_cfg.model["downsample"], dropout=model_cfg.model["dropout"],)
     head = MultiLabelHead(256, num_labels)
     model = torch.nn.Sequential(body, head)
-    missing, unexpected = model.load_state_dict(ckpt["model"], strict=True)
-    # Debugging print(f"Missing keys: {missing}, \nUnexpected keys: {unexpected}")
+    model.load_state_dict(ckpt["model"], strict=True)
     model.eval()
 
     ys, logits_acc = [], []

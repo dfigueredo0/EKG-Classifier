@@ -35,10 +35,6 @@ def p_sample_step(
     """
     One reverse step x_t -> x_{t-1} using the DDPM update formula.
     """
-    B = x_t.size(0)
-    device = x_t.device
-
-    t = torch.full((B,), t_scalar, device=device, dtype=torch.long)
     beta_t = betas[t_scalar]
     alpha_t = alphas[t_scalar]
     alpha_bar_t = alphas_cumprod[t_scalar]
@@ -120,10 +116,7 @@ def _setup_device(device_str: str | None) -> torch.device:
     if torch.cuda.is_available():
         dev = torch.device("cuda")
         torch.backends.cudnn.benchmark = True
-        try:
-            torch.set_float32_matmul_precision("high")
-        except Exception:
-            pass
+        torch.set_float32_matmul_precision("high")
         return dev
     return torch.device("cpu")
 

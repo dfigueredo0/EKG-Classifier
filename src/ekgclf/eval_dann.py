@@ -22,7 +22,6 @@ def main():
     rows = []
     for i, (x, y, d) in enumerate(dl_test):
         # Assuming batch_size=1 here; otherwise loop over batch
-        x = x
         logits, _ = model(x)
         probs = torch.softmax(logits, dim=-1)
         preds = torch.argmax(probs, dim=-1)

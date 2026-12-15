@@ -84,7 +84,7 @@ def iter_mitbih(root: str | Path, split_csv: str | Path, target_fs: int) -> Iter
         prefix = root / w.record_path
         sig_src, fs_src, lead_names = _read_mitbih_record(prefix)  # [C_src, T_src]
         # crop at source fs
-        s0, s1 = int(round(w.start_s * fs_src)), int(round(w.end_s * fs_src))
+        s0, s1 = round(w.start_s * fs_src), round(w.end_s * fs_src)
         sig_src = sig_src[:, s0:s1]  # [C_src, T_crop]
 
         # convert to time-major for downstream transforms (T, C)

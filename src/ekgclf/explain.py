@@ -97,7 +97,8 @@ def main(cfg: DictConfig):
 
     from ekgclf.data.splitter import patient_level_split
 
-    index = _json.load(open("data/processed/ptbxl_index.json", "r", encoding="utf-8"))
+    with open("data/processed/ptbxl_index.json", encoding="utf-8") as f:
+        index = _json.load(f)
     pids = [m["patient_id"] for m in index]
     sp = patient_level_split(pids, 0.8, 0.1, 0.1, seed=1337)
     samples = [index[i] for i in sp.test[:5]]

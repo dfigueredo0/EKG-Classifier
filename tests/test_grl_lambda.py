@@ -1,4 +1,5 @@
 import math
+from itertools import pairwise
 
 from ekgclf.train_dann import grl_lambda
 
@@ -9,7 +10,7 @@ def test_zero_at_start():
 
 def test_monotonic_and_approaches_max():
     vals = [grl_lambda(e, 50, 10, 0.8) for e in range(51)]
-    assert all(b >= a for a, b in zip(vals, vals[1:]))
+    assert all(b >= a for a, b in pairwise(vals))
     assert vals[-1] <= 0.8
     assert abs(vals[-1] - 0.8) < 1e-3
 

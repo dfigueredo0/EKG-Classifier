@@ -54,23 +54,15 @@ class EKGDomainDataset(Dataset):
         return x, y, d
     
 def _has_torch_cuda() -> bool:
-    try:
-        import torch
-        return torch.cuda.is_available()
-    except Exception:
-        return False
+    return torch.cuda.is_available()
 
 def setup_accelerator(cfg):
-    use_amp_flag = bool(getattr(cfg, "trainer", None) and getattr(cfg.trainer, "amp", False))
     if _has_torch_cuda():
         device = torch.device("cuda")
         torch.backends.cudnn.benchmark = True
-        try:
-            torch.set_float32_matmul_precision("high")
-            torch.backends.cuda.matmul.allow_tf32 = True
-            torch.backends.cudnn.allow_tf32 = True
-        except Exception:
-            pass
+        torch.set_float32_matmul_precision("high")
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
         use_amp = bool(cfg.trainer.amp and torch.cuda.is_available())
         scaler = torch.amp.GradScaler(enabled=use_amp)
         autocast_ctx = torch.amp.autocast(device_type="cuda", enabled=use_amp)
@@ -120,13 +112,13 @@ def compute_class_weights(index: list[dict], labels_map: dict[str, int]) -> torc
     return torch.tensor(weights, dtype=torch.float32)
 
 def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True):
-    common = dict(
-        num_workers=8,
-        pin_memory=pin,
-        persistent_workers=True,
-        prefetch_factor=4,
-        drop_last=False,
-    )
+    common = {
+        "num_workers": 8,
+        "pin_memory": pin,
+        "persistent_workers": True,
+        "prefetch_factor": 4,
+        "drop_last": False,
+    }
     dl_train = DataLoader(ds_train, batch_size=train_bs, shuffle=True, **common)
     dl_val   = DataLoader(ds_val,   batch_size=eval_bs,  shuffle=False, **common)
     return dl_train, dl_val
@@ -155,13 +147,15 @@ def main(cfg: DictConfig):
     if not ptb_idx_path.exists():
         raise FileNotFoundError(f"Missing processed index at {ptb_idx_path}")
 
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
+    with open(ptb_idx_path, encoding="utf-8") as f:
+        ptb_index = _json.load(f)
     for m in ptb_index:
         m.setdefault("source", "ptbxl")
 
     mit_index = []
     if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
+        with open(mit_idx_path, encoding="utf-8") as f:
+            mit_index = _json.load(f)
         for m in mit_index:
             m.setdefault("source", "mitbih")
 
@@ -183,8 +177,6 @@ def main(cfg: DictConfig):
 
     ds_train = EKGDomainDataset([index[i] for i in sp.train], labels_map)
     ds_val   = EKGDomainDataset([index[i] for i in sp.val], labels_map)
-    ds_test  = EKGDomainDataset([index[i] for i in sp.test], labels_map)
-    dl_test  = DataLoader(ds_test, batch_size=1, shuffle=False, num_workers=2)
     
     device, autocast_ctx, scaler, backend_notes = setup_accelerator(cfg)
     LOGGER.info("Accelerator backend: %s", backend_notes)

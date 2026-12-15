@@ -8,8 +8,8 @@ LOGGER = logging.getLogger("ekgclf.data.transforms")
 def resample(sig: np.ndarray, orig_fs: int, target_fs: int) -> np.ndarray:
     if orig_fs == target_fs:
         return sig
-    t, c = sig.shape
-    tgt_len = int(round(t * (target_fs / orig_fs)))
+    t, _ = sig.shape
+    tgt_len = round(t * (target_fs / orig_fs))
     out = signal.resample(sig, tgt_len, axis=0)
     return out.astype(np.float32)
 

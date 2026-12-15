@@ -92,7 +92,7 @@ class DiffusionEKGDataset(Dataset):
         meta = self.index[ridx]
         npz = np.load(meta["npz"])
         sig = npz["signals"]  # [T, C]
-        T_total, C = sig.shape
+        T_total, _ = sig.shape
         # time-major → channel-first
         x = sig.T  # [C, T]
 
@@ -117,10 +117,7 @@ def _setup_device():
     if torch.cuda.is_available():
         dev = torch.device("cuda")
         torch.backends.cudnn.benchmark = True
-        try:
-            torch.set_float32_matmul_precision("high")
-        except Exception:
-            pass
+        torch.set_float32_matmul_precision("high")
     else:
         dev = torch.device("cpu")
     return dev
@@ -144,13 +141,15 @@ def main(cfg: DictConfig):
     if not ptb_idx_path.exists():
         raise FileNotFoundError(f"Missing processed PTB-XL index at {ptb_idx_path}")
 
-    ptb_index = _json.load(open(ptb_idx_path, "r", encoding="utf-8"))
+    with open(ptb_idx_path, encoding="utf-8") as f:
+        ptb_index = _json.load(f)
     for m in ptb_index:
         m.setdefault("source", "ptbxl")
 
     mit_index = []
     if mit_idx_path.exists():
-        mit_index = _json.load(open(mit_idx_path, "r", encoding="utf-8"))
+        with open(mit_idx_path, encoding="utf-8") as f:
+            mit_index = _json.load(f)
         for m in mit_index:
             m.setdefault("source", "mitbih")
 
