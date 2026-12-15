@@ -100,7 +100,7 @@ def compute_class_weights(index: list[dict], labels_map: dict[str, int]) -> torc
 
 def make_fast_loaders(ds_train, ds_val, train_bs, eval_bs, pin=True, num_workers=8):
     """High-throughput DataLoaders; worker-only options are set only when num_workers > 0."""
-    common = dict(num_workers=num_workers, pin_memory=pin, drop_last=False)
+    common = {"num_workers": num_workers, "pin_memory": pin, "drop_last": False}
     if num_workers > 0:
         common.update(persistent_workers=True, prefetch_factor=4)
     dl_train = DataLoader(ds_train, batch_size=train_bs, shuffle=True, **common)
