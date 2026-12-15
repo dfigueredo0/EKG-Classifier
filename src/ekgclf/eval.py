@@ -16,6 +16,7 @@ from sklearn.metrics import f1_score, roc_auc_score, confusion_matrix
 
 
 from ekgclf.calibration import TemperatureScaler
+from ekgclf.data.splitter import load_index, split_index
 from ekgclf.metrics import auroc_per_label, expected_calibration_error, f1_per_label
 from ekgclf.settings import setup_logging
 
@@ -40,6 +41,59 @@ class EvalDataset(Dataset):
                 y[self.labels_map[lab]] = 1.0
         return x, y
 
+def _predict(model, dl):
+    ys, logits = [], []
+    with torch.no_grad():
+        for xb, yb in dl:
+            logits.append(model(xb))
+            ys.append(yb)
+    return torch.cat(logits, dim=0), torch.cat(ys, dim=0)
+
+
+def _best_f1_threshold(probs: np.ndarray, y_true: np.ndarray) -> float:
+    best_f, best_t = -1.0, 0.5
+    for t in np.linspace(0.05, 0.95, 19):
+        f = f1_score(y_true, (probs >= t).astype(int), zero_division=0)
+        if f > best_f:
+            best_f, best_t = f, t
+    return float(best_t)
+
+
+def fit_postprocess(val_logits: torch.Tensor, val_y: torch.Tensor, eval_cfg):
+    """Fit temperature and per-label thresholds on the validation split.
+
+    Returns `post(logits) -> (probs, y_pred)` to apply to held-out logits, so the
+    test split is never used to tune what it is scored with.
+    """
+    scaler = None
+    if eval_cfg.calibration.method == "temperature":
+        scaler = TemperatureScaler()
+        scaler.fit(val_logits, val_y)
+        scaler.eval()
+
+    def calibrated_probs(logits: torch.Tensor) -> np.ndarray:
+        if scaler is not None:
+            with torch.no_grad():
+                logits = scaler(logits)
+        return torch.sigmoid(logits).numpy()
+
+    num_labels = val_logits.shape[1]
+    mode = eval_cfg.thresholds.mode
+    if mode == "fixed":
+        thresholds = np.full(num_labels, float(eval_cfg.thresholds.fixed_values[0]))
+    elif mode in ("per_label_opt_f1", "optimal"):
+        val_probs, val_true = calibrated_probs(val_logits), val_y.numpy()
+        thresholds = np.array([_best_f1_threshold(val_probs[:, i], val_true[:, i]) for i in range(num_labels)])
+    else:
+        thresholds = np.full(num_labels, 0.5)
+
+    def post(logits: torch.Tensor):
+        probs = calibrated_probs(logits)
+        return probs, (probs >= thresholds).astype(int)
+
+    return post
+
+
 @hydra.main(version_base=None, config_path="../../configs", config_name="eval")
 def main(cfg: DictConfig):
     CFG_ROOT = Path(get_original_cwd())
@@ -52,7 +106,6 @@ def main(cfg: DictConfig):
     model_cfg = ModelConfig(**load_yaml(CFG_ROOT / "configs" / "model.yaml"))
 
     CKPT_PATH = Path(cfg.eval.checkpoint_dir) / "best.pt"
-    IDX_PATH = Path(data_cfg.paths.processed) / "ptbxl_index.json"
     
     setup_logging(CFG_ROOT / "configs" / "logging.yaml")
     LOGGER.info("Eval config: %s", OmegaConf.to_yaml(cfg))
@@ -62,18 +115,14 @@ def main(cfg: DictConfig):
     labels_map = ckpt["labels_map"]
     num_labels = len(labels_map)
 
-    # Load index and build test set
-    import json as _json
-
-    index = _json.load(open(IDX_PATH, "r", encoding="utf-8"))
-    # naive split like in train.py
-    from ekgclf.data.splitter import patient_level_split
-
+    # The same patient split train.py used: fit calibration on val, report on test
+    index = load_index(data_cfg.paths.processed)
+    sp = split_index(index, data_cfg)
     pin = bool(torch.cuda.is_available())
-    pids = [m["patient_id"] for m in index]
-    sp = patient_level_split(pids, 0.8, 0.1, 0.1, seed=data_cfg.split.seed)
-    ds = EvalDataset([index[i] for i in sp.test], labels_map)
-    dl = DataLoader(ds, batch_size=cfg.eval.batch_size, shuffle=False, num_workers=4, pin_memory=pin)
+
+    def loader(idxs):
+        ds = EvalDataset([index[i] for i in idxs], labels_map)
+        return DataLoader(ds, batch_size=cfg.eval.batch_size, shuffle=False, num_workers=4, pin_memory=pin)
 
     # Rebuild model and load weights
     from ekgclf.models.resnet1d import ResNet1D
@@ -87,53 +136,18 @@ def main(cfg: DictConfig):
     # Debugging print(f"Missing keys: {missing}, \nUnexpected keys: {unexpected}")
     model.eval()
 
-    ys, logits_acc = [], []
-    with torch.no_grad():
-        for xb, yb in dl:
-            out = model(xb)
-            ys.append(yb)
-            logits_acc.append(out)
-    y_true_t = torch.cat(ys, dim=0)
-    logits_t = torch.cat(logits_acc, axis=0)
-
-    # Calibration (temperature)
-    if cfg.eval.calibration.method == "temperature":
-        scaler = TemperatureScaler()
-        scaler.fit(logits_t, y_true_t)
-        scaler.eval()
-        with torch.no_grad():
-            logits_t = scaler(logits_t)
-    
-    probs = torch.sigmoid(logits_t).numpy()
+    val_logits, val_y = _predict(model, loader(sp.val))
+    test_logits, y_true_t = _predict(model, loader(sp.test))
+    post = fit_postprocess(val_logits, val_y, cfg.eval)
+    probs, y_pred = post(test_logits)
     y_true = y_true_t.numpy()
 
-    # Thresholding
-    if cfg.eval.thresholds.mode == "fixed":
-        vals = getattr(cfg.eval.thresholds, "fixed_values", [0.5])
-        thr = float(vals[0])
-        y_pred = (probs >= thr).astype(int)
-    elif cfg.eval.thresholds.mode in ("per_label_opt_f1", "optimal"):
-        y_pred = np.zeros_like(probs, dtype=int)
-        for i in range(probs.shape[1]):
-            best_f, best_t = -1, 0.5
-            for t in np.linspace(0.05, 0.95, 19):
-                p = (probs[:, i] >= t).astype(int)
-                
-                f = f1_score(y_true[:, i], p, zero_division=0)
-                if f > best_f:
-                    best_f, best_t = f, t
-            y_pred[:, i] = (probs[:, i] >= best_t).astype(int)
-    else:
-        y_pred = (probs >= 0.5).astype(int)
-
-    class_names = getattr(ds, "CLASS_NAMES", None)
-    if not class_names:
-        class_names = [None for i in range(y_true.shape[1])]
-        for name, idx in labels_map.items():
-            if 0 <= idx < num_labels:
-                class_names[idx] = name
-        if any(n is None for n in class_names):
-            class_names = [f"class_{i}" for i in range(y_true.shape[1])]
+    class_names = [None for i in range(y_true.shape[1])]
+    for name, idx in labels_map.items():
+        if 0 <= idx < num_labels:
+            class_names[idx] = name
+    if any(n is None for n in class_names):
+        class_names = [f"class_{i}" for i in range(y_true.shape[1])]
             
     cm_cfg = getattr(cfg.eval, "cm", {})
     include_labels = set(cm_cfg.get("include_labels", []) or [])
