@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 
 import hydra
@@ -82,7 +83,7 @@ def calibrate_and_threshold(
     *,
     calibration_method: str,
     threshold_mode: str,
-    fixed_values=None,
+    fixed_values: Sequence[float] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Fit calibration and thresholds on validation; return test probabilities and predictions.
 
@@ -126,17 +127,18 @@ def main(cfg: DictConfig):
     setup_logging(CFG_ROOT / "configs" / "logging.yaml")
     LOGGER.info("Eval config: %s", OmegaConf.to_yaml(cfg))
 
-    # Load checkpoint
-    ckpt = torch.load(CKPT_PATH, map_location="cpu")
-    labels_map = ckpt["labels_map"]
-    num_labels = len(labels_map)
-
-    # Same index and patient split as training: calibrate on val, report on test
+    # Same index and patient split as training: calibrate on val, report on test.
+    # Checked before the checkpoint load so a thin split fails with its own message.
     from ekgclf.data.splitter import load_index, split_index
 
     index = load_index(data_cfg.paths.processed)
     sp = split_index(index, data_cfg.split)
     require_nonempty_splits(sp)
+
+    # Load checkpoint
+    ckpt = torch.load(CKPT_PATH, map_location="cpu")
+    labels_map = ckpt["labels_map"]
+    num_labels = len(labels_map)
 
     pin = select_device().type == "cuda"
 
@@ -168,7 +170,7 @@ def main(cfg: DictConfig):
         logits_t,
         calibration_method=cfg.eval.calibration.method,
         threshold_mode=cfg.eval.thresholds.mode,
-        fixed_values=getattr(cfg.eval.thresholds, "fixed_values", [0.5]),
+        fixed_values=cfg.eval.thresholds.get("fixed_values"),
     )
     y_true = y_true_t.numpy()
 
