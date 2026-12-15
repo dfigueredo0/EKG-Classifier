@@ -40,6 +40,7 @@ def test_one_epoch_run_writes_checkpoint_and_plots(tmp_path: Path):
             f"hydra.run.dir={run_dir}",
             "hydra.job.chdir=true",
         ],
+        check=False,  # assert on returncode below so stderr shows in the failure
         cwd=REPO_ROOT,
         env={**os.environ, "PROCESSED": str(proc_dir)},
         capture_output=True,
