@@ -16,7 +16,7 @@ from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import Dataset, DataLoader
 
 from ekgclf.settings import DataConfig, load_yaml
-from ekgclf.data.splitter import patient_level_split
+from ekgclf.data.splitter import split_index
 from ekgclf.models.diffusion.diffusion import SimpleUNet1D, SinusoidalTimeEmbedding
 
 LOGGER = logging.getLogger("ekgclf.diffusion")
@@ -182,11 +182,7 @@ def main(cfg: DictConfig):
         LOGGER.info("Auto-selected rare labels (count ≤ %d): %s", thr, rare_labels)
 
     # patient-level split (reuse splitter for reproducibility)
-    def pid_key(m):
-        return f'{m.get("source","unk")}:{m["patient_id"]}'
-
-    pids = [pid_key(m) for m in index]
-    sp = patient_level_split(pids, train=0.8, val=0.1, test=0.1, seed=cfg.diffusion.seed)
+    sp = split_index(index, data_cfg.split)
 
     train_index = [index[i] for i in sp.train]
     val_index = [index[i] for i in sp.val]

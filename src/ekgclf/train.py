@@ -242,14 +242,9 @@ def main(cfg: DictConfig):
     LOGGER.info("Num labels (PTB-XL ∪ MIT-BIH): %d", num_labels)
 
     # Dataset split by patient ID
-    from ekgclf.data.splitter import patient_level_split
-    
-    def pid_key(m):
-    # patient_id is expected in your processed JSON; prefix with source to avoid collisions
-        return f'{m.get("source","unk")}:{m["patient_id"]}'
+    from ekgclf.data.splitter import split_index
 
-    pids = [pid_key(m) for m in index]
-    sp = patient_level_split(pids, train=0.8, val=0.1, test=0.1, seed=cfg.trainer.seed)
+    sp = split_index(index, data_cfg.split)
     
     synthetic_root  = getattr(cfg.trainer, "synthetic_root", None)
     synthetic_ratio = float(getattr(cfg.trainer, "synthetic_ratio", 0.0))

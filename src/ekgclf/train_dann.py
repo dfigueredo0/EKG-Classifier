@@ -23,7 +23,7 @@ from ekgclf.models.resnet1d import ResNet1D
 from ekgclf.models.domain_adapt import DomainAdversarialNN, DomainAdaptationModel
 from ekgclf.settings import ModelConfig, TrainConfig, setup_logging
 from ekgclf.tracking import log_dict, start_run
-from ekgclf.data.splitter import patient_level_split
+from ekgclf.data.splitter import split_index
 from ekgclf.utils.data_utils import make_class_balanced_sampler
 
 LOGGER = logging.getLogger("ekgclf.train_dann")
@@ -176,12 +176,7 @@ def main(cfg: DictConfig):
     LOGGER.info("Num labels: %d", num_labels)
 
     # patient-level split
-    def pid_key(m):
-        return f'{m.get("source","unk")}:{m["patient_id"]}'
-
-    pids = [pid_key(m) for m in index]
-    from ekgclf.data.splitter import patient_level_split
-    sp = patient_level_split(pids, train=0.8, val=0.1, test=0.1, seed=cfg.trainer.seed)
+    sp = split_index(index, data_cfg.split)
 
     ds_train = EKGDomainDataset([index[i] for i in sp.train], labels_map)
     ds_val   = EKGDomainDataset([index[i] for i in sp.val], labels_map)

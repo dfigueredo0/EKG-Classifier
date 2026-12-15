@@ -52,7 +52,6 @@ def main(cfg: DictConfig):
     model_cfg = ModelConfig(**load_yaml(CFG_ROOT / "configs" / "model.yaml"))
 
     CKPT_PATH = Path(cfg.eval.checkpoint_dir) / "best.pt"
-    IDX_PATH = Path(data_cfg.paths.processed) / "ptbxl_index.json"
     
     setup_logging(CFG_ROOT / "configs" / "logging.yaml")
     LOGGER.info("Eval config: %s", OmegaConf.to_yaml(cfg))
@@ -62,18 +61,16 @@ def main(cfg: DictConfig):
     labels_map = ckpt["labels_map"]
     num_labels = len(labels_map)
 
-    # Load index and build test set
-    import json as _json
+    # Load index and build val/test sets
+    from ekgclf.data.splitter import load_index, split_index
 
-    index = _json.load(open(IDX_PATH, "r", encoding="utf-8"))
-    # naive split like in train.py
-    from ekgclf.data.splitter import patient_level_split
-
+    index = load_index(data_cfg.paths.processed)
     pin = bool(torch.cuda.is_available())
-    pids = [m["patient_id"] for m in index]
-    sp = patient_level_split(pids, 0.8, 0.1, 0.1, seed=data_cfg.split.seed)
+    sp = split_index(index, data_cfg.split)
     ds = EvalDataset([index[i] for i in sp.test], labels_map)
     dl = DataLoader(ds, batch_size=cfg.eval.batch_size, shuffle=False, num_workers=4, pin_memory=pin)
+    ds_val = EvalDataset([index[i] for i in sp.val], labels_map)
+    dl_val = DataLoader(ds_val, batch_size=cfg.eval.batch_size, shuffle=False, num_workers=4, pin_memory=pin)
 
     # Rebuild model and load weights
     from ekgclf.models.resnet1d import ResNet1D
@@ -87,27 +84,32 @@ def main(cfg: DictConfig):
     # Debugging print(f"Missing keys: {missing}, \nUnexpected keys: {unexpected}")
     model.eval()
 
-    ys, logits_acc = [], []
-    with torch.no_grad():
-        for xb, yb in dl:
-            out = model(xb)
-            ys.append(yb)
-            logits_acc.append(out)
-    y_true_t = torch.cat(ys, dim=0)
-    logits_t = torch.cat(logits_acc, axis=0)
+    def _collect(loader):
+        ys, outs = [], []
+        with torch.no_grad():
+            for xb, yb in loader:
+                outs.append(model(xb))
+                ys.append(yb)
+        return torch.cat(outs, dim=0), torch.cat(ys, dim=0)
 
-    # Calibration (temperature)
+    logits_t, y_true_t = _collect(dl)
+    val_logits_t, val_y_t = _collect(dl_val)
+
+    # Calibration (temperature): fit on val, apply to both
     if cfg.eval.calibration.method == "temperature":
         scaler = TemperatureScaler()
-        scaler.fit(logits_t, y_true_t)
+        scaler.fit(val_logits_t, val_y_t)
         scaler.eval()
         with torch.no_grad():
             logits_t = scaler(logits_t)
-    
+            val_logits_t = scaler(val_logits_t)
+
     probs = torch.sigmoid(logits_t).numpy()
     y_true = y_true_t.numpy()
+    val_probs = torch.sigmoid(val_logits_t).numpy()
+    val_y = val_y_t.numpy()
 
-    # Thresholding
+    # Thresholding: choose on val, apply to test
     if cfg.eval.thresholds.mode == "fixed":
         vals = getattr(cfg.eval.thresholds, "fixed_values", [0.5])
         thr = float(vals[0])
@@ -117,9 +119,8 @@ def main(cfg: DictConfig):
         for i in range(probs.shape[1]):
             best_f, best_t = -1, 0.5
             for t in np.linspace(0.05, 0.95, 19):
-                p = (probs[:, i] >= t).astype(int)
-                
-                f = f1_score(y_true[:, i], p, zero_division=0)
+                p = (val_probs[:, i] >= t).astype(int)
+                f = f1_score(val_y[:, i], p, zero_division=0)
                 if f > best_f:
                     best_f, best_t = f, t
             y_pred[:, i] = (probs[:, i] >= best_t).astype(int)
