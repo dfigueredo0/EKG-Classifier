@@ -107,7 +107,9 @@ def test_eval_dann_writes_one_row_per_test_sample(tmp_path: Path):
     assert 0.0 <= metrics["macro_f1"] <= 1.0
 
 
-def test_eval_dann_reports_undefined_metrics_as_null(tmp_path: Path):
+def test_eval_dann_reports_auroc_as_null_but_scores_f1_on_a_single_class_test_set(
+    tmp_path: Path,
+):
     proc_dir = tmp_path / "processed"
     proc_dir.mkdir()
     rng = np.random.default_rng(0)
@@ -118,5 +120,5 @@ def test_eval_dann_reports_undefined_metrics_as_null(tmp_path: Path):
     reports = _run_eval(tmp_path, proc_dir, ckpt_dir)
 
     metrics = _strict_json(reports / "dann_metrics.json")
-    assert metrics["macro_auroc"] is None
-    assert metrics["macro_f1"] is None
+    assert metrics["macro_auroc"] is None  # AUROC needs both classes
+    assert metrics["macro_f1"] == 1.0  # every "A" is true and predicted

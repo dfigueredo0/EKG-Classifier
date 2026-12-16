@@ -16,7 +16,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from ekgclf.calibration import TemperatureScaler
 from ekgclf.data.splitter import SplitIndices, load_index, split_index
-from ekgclf.metrics import auroc_per_label, expected_calibration_error
+from ekgclf.metrics import auroc_per_label, expected_calibration_error, f1_per_label
 from ekgclf.settings import setup_logging
 from ekgclf.training_utils import select_device
 
@@ -264,10 +264,11 @@ def main(cfg: DictConfig):
     
     ece = expected_calibration_error(y_true, probs, n_bins=cfg.eval.calibration.ece_bins)
 
+    f1 = f1_per_label(y_true, y_pred)
     out = {
         "macro_auroc": auroc_per_label(y_true, probs),
-        "micro_f1": float(f1_score(y_true.ravel(), y_pred.ravel())),
-        "macro_f1": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
+        "micro_f1": f1["micro"],
+        "macro_f1": f1["macro"],
         "ece": ece,
     }
     Path("reports").mkdir(parents=True, exist_ok=True)

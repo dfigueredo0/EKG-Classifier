@@ -32,3 +32,35 @@ def test_auroc_is_nan_not_an_error_when_targets_are_single_class():
         warnings.simplefilter("error")  # sklearn < 1.6 raises here instead of warning
         au = auroc_per_label(y, p)
     assert np.isnan(au["macro"]) and np.isnan(au["micro"])
+
+
+def test_f1_scores_an_all_positive_label_predicted_all_positive_as_one():
+    y = np.ones((4, 1), dtype=int)
+    f1 = f1_per_label(y, y)
+    assert f1["per_label"][0] == 1.0 and f1["macro"] == 1.0
+
+
+def test_f1_counts_false_positives_on_an_all_negative_label_in_the_macro():
+    y = np.array([[1, 0], [0, 0], [1, 0], [0, 0]])
+    yhat = np.array([[1, 1], [0, 0], [1, 1], [0, 0]])  # label 0 perfect, label 1 two FPs
+    f1 = f1_per_label(y, yhat)
+    assert f1["per_label"].tolist() == [1.0, 0.0]
+    assert f1["macro"] == 0.5
+
+
+def test_f1_scores_an_all_negative_label_predicted_all_negative_as_zero():
+    # Undefined (0/0); scored 0.0 like eval.py's zero_division=0, and counted.
+    y = np.array([[1, 0], [0, 0], [1, 0], [0, 0]])
+    f1 = f1_per_label(y, y)
+    assert f1["per_label"].tolist() == [1.0, 0.0]
+    assert f1["macro"] == 0.5
+
+
+def test_f1_macro_matches_sklearn_macro_with_zero_division_zero():
+    # eval.py's original definition; eval.py and eval_dann.py now share f1_per_label.
+    from sklearn.metrics import f1_score
+
+    y = np.array([[1, 0, 1, 0], [0, 0, 1, 1], [1, 0, 1, 0], [0, 0, 1, 1]])
+    yhat = np.array([[1, 1, 1, 0], [1, 0, 1, 0], [0, 0, 1, 1], [0, 0, 1, 1]])
+    expected = f1_score(y, yhat, average="macro", zero_division=0)
+    assert np.isclose(f1_per_label(y, yhat)["macro"], expected)
