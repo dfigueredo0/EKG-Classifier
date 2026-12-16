@@ -1,30 +1,28 @@
-PY=uv run
-PKG=ekgclf
-
-.PHONY: setup lint format test train eval explain serve docker-build docker-run mlflow
+.PHONY: setup lint format test train eval explain mlflow serve
 
 setup:
 	uv sync
-	pre-commit install
 
 lint:
 	uv run ruff check .
 
 format:
 	uv run ruff format .
-	uv run isort .
 
 test:
-	$(PY) pytest -q --maxfail=1 --disable-warnings
+	uv run python -m pytest -q
 
 train:
-	$(PY) python -m $(PKG).train
+	uv run python -m ekgclf.train
 
 eval:
-	$(PY) python -m $(PKG).eval
+	uv run python -m ekgclf.eval
 
 explain:
-	$(PY) python -m $(PKG).explain
+	uv run python -m ekgclf.explain
 
 mlflow:
-	$(PY) mlflow server --host 127.0.0.1 --port 5000 --backend-store-uri sqlite:///mlruns.db --default-artifact-root ./mlruns
+	uv run mlflow server --host 127.0.0.1 --port 5000 --backend-store-uri sqlite:///mlruns.db --default-artifact-root ./mlruns
+
+serve:
+	uv run uvicorn ekgclf.api.app:app
