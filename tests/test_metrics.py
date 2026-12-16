@@ -1,6 +1,7 @@
 import warnings
 
 import numpy as np
+from sklearn.metrics import f1_score
 
 from ekgclf.metrics import auroc_per_label, expected_calibration_error, f1_per_label
 
@@ -57,10 +58,24 @@ def test_f1_scores_an_all_negative_label_predicted_all_negative_as_zero():
 
 
 def test_f1_macro_matches_sklearn_macro_with_zero_division_zero():
-    # eval.py's original definition; eval.py and eval_dann.py now share f1_per_label.
-    from sklearn.metrics import f1_score
-
+    # Parity with sklearn's macro F1, zero_division=0.
     y = np.array([[1, 0, 1, 0], [0, 0, 1, 1], [1, 0, 1, 0], [0, 0, 1, 1]])
     yhat = np.array([[1, 1, 1, 0], [1, 0, 1, 0], [0, 0, 1, 1], [0, 0, 1, 1]])
     expected = f1_score(y, yhat, average="macro", zero_division=0)
     assert np.isclose(f1_per_label(y, yhat)["macro"], expected)
+
+
+def test_f1_scores_a_single_all_negative_label_as_zero_not_as_two_classes():
+    # An (n, 1) array must be one label, not sklearn's two-class (0 vs 1) data.
+    y = np.zeros((4, 1), dtype=int)
+    assert f1_per_label(y, y)["per_label"].tolist() == [0.0]
+    assert f1_per_label(y, y)["macro"] == 0.0
+    fp = np.array([[1], [0], [0], [0]])
+    assert f1_per_label(y, fp)["per_label"].tolist() == [0.0]
+    assert f1_per_label(y, fp)["macro"] == 0.0
+
+
+def test_f1_scores_a_single_mixed_label_by_its_positive_class():
+    y = np.array([[1], [1], [0], [0]])
+    yhat = np.array([[1], [0], [0], [0]])
+    assert np.isclose(f1_per_label(y, yhat)["macro"], 2 / 3)

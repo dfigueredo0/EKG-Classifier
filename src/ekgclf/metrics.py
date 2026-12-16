@@ -44,7 +44,11 @@ def f1_per_label(y_true, y_pred):
     y_true = np.asarray(y_true)
     y_pred = np.asarray(y_pred)
 
-    per_label = f1_score(y_true, y_pred, average=None, zero_division=0).astype(float)
+    # One column at a time: sklearn reads an (n, 1) array as two-class data.
+    per_label = np.array(
+        [f1_score(y_true[:, i], y_pred[:, i], zero_division=0) for i in range(y_true.shape[1])],
+        dtype=float,
+    )
 
     return {
         "per_label": per_label,
