@@ -24,8 +24,9 @@ def auroc_per_label(y_true, y_prob):
 
     per_label = np.array(per_label, dtype=float)
 
-    macro = np.nanmean(per_label)
-    micro = roc_auc_score(y_true.ravel(), y_prob.ravel())
+    macro = np.nanmean(per_label) if not np.isnan(per_label).all() else np.nan
+    flat = y_true.ravel()
+    micro = roc_auc_score(flat, y_prob.ravel()) if flat.max() != flat.min() else np.nan
 
     return {
         "per_label": per_label,
