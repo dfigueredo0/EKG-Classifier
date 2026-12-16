@@ -139,6 +139,16 @@ You can adjust:
 
 All inside `configs/train_dann.yaml`.
 
+## Evaluating the DANN model
+
+```bash
+uv run python -m ekgclf.eval_dann
+```
+
+Loads `best_dann.pt` from `trainer.checkpoint_dir` and scores the test split training held out
+(threshold 0.5). Writes `reports/dann_test_predictions.csv` (domain, true and predicted labels,
+per-label confidences) and `reports/dann_metrics.json` (macro AUROC, macro F1).
+
 ---
 
 ## Demo using dataset indices
