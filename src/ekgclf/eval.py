@@ -16,7 +16,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from ekgclf.calibration import TemperatureScaler
 from ekgclf.data.splitter import SplitIndices, load_index, split_index
-from ekgclf.metrics import auroc_per_label, expected_calibration_error
+from ekgclf.metrics import auroc_per_label, expected_calibration_error, f1_per_label
 from ekgclf.settings import setup_logging
 from ekgclf.training_utils import select_device
 
@@ -75,6 +75,16 @@ def per_label_f1_thresholds(y_true: np.ndarray, probs: np.ndarray) -> np.ndarray
             if f > best_f:
                 best_f, thr[i] = f, t
     return thr
+
+def summary_metrics(y_true: np.ndarray, probs: np.ndarray, y_pred: np.ndarray, ece: float) -> dict[str, float]:
+    """The scalar metrics eval writes to ``reports/metrics.json``; macro F1 as in eval_dann."""
+    f1 = f1_per_label(y_true, y_pred)
+    return {
+        "macro_auroc": auroc_per_label(y_true, probs)["macro"],
+        "micro_f1": f1["micro"],
+        "macro_f1": f1["macro"],
+        "ece": ece,
+    }
 
 def calibrate_and_threshold(
     logits_val: torch.Tensor,
@@ -264,12 +274,7 @@ def main(cfg: DictConfig):
     
     ece = expected_calibration_error(y_true, probs, n_bins=cfg.eval.calibration.ece_bins)
 
-    out = {
-        "macro_auroc": auroc_per_label(y_true, probs),
-        "micro_f1": float(f1_score(y_true.ravel(), y_pred.ravel())),
-        "macro_f1": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
-        "ece": ece,
-    }
+    out = summary_metrics(y_true, probs, y_pred, ece)
     Path("reports").mkdir(parents=True, exist_ok=True)
     with open("reports/metrics.json", "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)

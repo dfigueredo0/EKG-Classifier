@@ -15,6 +15,7 @@ ENTRYPOINTS = [
     SRC / "train.py",
     SRC / "train_dann.py",
     SRC / "eval.py",
+    SRC / "eval_dann.py",
     SRC / "explain.py",
     SRC / "models" / "diffusion" / "train_diffusion.py",
 ]
