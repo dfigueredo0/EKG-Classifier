@@ -115,3 +115,13 @@ def test_fixed_mode_with_empty_fixed_values_raises():
             logits_val, y_val, logits_test,
             calibration_method="none", threshold_mode="fixed", fixed_values=[],
         )
+
+
+def test_eval_config_has_no_calibration_switch_besides_method():
+    """eval reads only method and ece_bins; 'method: none' is the off switch."""
+    from pathlib import Path
+
+    from omegaconf import OmegaConf
+
+    cfg = OmegaConf.load(Path(__file__).parents[1] / "configs" / "eval.yaml")
+    assert set(cfg.eval.calibration) == {"method", "ece_bins"}
