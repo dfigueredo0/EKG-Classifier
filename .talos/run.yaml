@@ -7,8 +7,11 @@ plugins:
   - review-all@home
   - mattpocock-skills@claude-plugins-official
   - ponytail@ponytail
+  - pstack@cursor-plugins
 review:
   reviewers: [/review-all]
+  labels:
+    risky: [/pstack:interrogate]
 hooks:
   sandbox:
     onSandboxReady:
