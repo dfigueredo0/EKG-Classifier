@@ -38,7 +38,7 @@ def f1_per_label(y_true, y_pred):
     """Per-label, macro and micro F1 over every label.
 
     A label with no positives in either truth or prediction scores 0.0
-    (``zero_division=0``), so the macro average matches sklearn's
+    (``zero_division=0``). With two or more labels the macro average matches sklearn's
     ``f1_score(..., average="macro", zero_division=0)``.
     """
     y_true = np.asarray(y_true)

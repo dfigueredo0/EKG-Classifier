@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 import torch
@@ -125,3 +127,17 @@ def test_eval_config_has_no_calibration_switch_besides_method():
 
     cfg = OmegaConf.load(Path(__file__).parents[1] / "configs" / "eval.yaml")
     assert set(cfg.eval.calibration) == {"method", "ece_bins"}
+
+
+def test_eval_metrics_are_json_and_share_macro_f1_with_eval_dann():
+    from ekgclf.eval import summary_metrics
+    from ekgclf.metrics import f1_per_label
+
+    y_true = np.array([[1, 0, 0], [0, 0, 1], [1, 0, 1], [0, 0, 0]], dtype=float)
+    probs = np.array([[0.9, 0.6, 0.2], [0.2, 0.1, 0.7], [0.8, 0.1, 0.4], [0.3, 0.2, 0.1]])
+    y_pred = (probs >= 0.5).astype(int)
+
+    out = json.loads(json.dumps(summary_metrics(y_true, probs, y_pred, ece=0.1)))
+
+    assert out["macro_f1"] == f1_per_label(y_true, y_pred)["macro"]
+    assert isinstance(out["macro_auroc"], float)

@@ -68,11 +68,11 @@ def test_f1_macro_matches_sklearn_macro_with_zero_division_zero():
 def test_f1_scores_a_single_all_negative_label_as_zero_not_as_two_classes():
     # An (n, 1) array must be one label, not sklearn's two-class (0 vs 1) data.
     y = np.zeros((4, 1), dtype=int)
-    assert f1_per_label(y, y)["per_label"].tolist() == [0.0]
-    assert f1_per_label(y, y)["macro"] == 0.0
     fp = np.array([[1], [0], [0], [0]])
-    assert f1_per_label(y, fp)["per_label"].tolist() == [0.0]
-    assert f1_per_label(y, fp)["macro"] == 0.0
+    for yhat in (y, fp):
+        f1 = f1_per_label(y, yhat)
+        assert f1["per_label"].tolist() == [0.0]
+        assert f1["macro"] == 0.0
 
 
 def test_f1_scores_a_single_mixed_label_by_its_positive_class():

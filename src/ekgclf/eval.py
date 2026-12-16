@@ -76,6 +76,16 @@ def per_label_f1_thresholds(y_true: np.ndarray, probs: np.ndarray) -> np.ndarray
                 best_f, thr[i] = f, t
     return thr
 
+def summary_metrics(y_true: np.ndarray, probs: np.ndarray, y_pred: np.ndarray, ece: float) -> dict[str, float]:
+    """The scalar metrics eval writes to ``reports/metrics.json``; macro F1 as in eval_dann."""
+    f1 = f1_per_label(y_true, y_pred)
+    return {
+        "macro_auroc": auroc_per_label(y_true, probs)["macro"],
+        "micro_f1": f1["micro"],
+        "macro_f1": f1["macro"],
+        "ece": ece,
+    }
+
 def calibrate_and_threshold(
     logits_val: torch.Tensor,
     y_val: torch.Tensor,
@@ -264,13 +274,7 @@ def main(cfg: DictConfig):
     
     ece = expected_calibration_error(y_true, probs, n_bins=cfg.eval.calibration.ece_bins)
 
-    f1 = f1_per_label(y_true, y_pred)
-    out = {
-        "macro_auroc": auroc_per_label(y_true, probs),
-        "micro_f1": f1["micro"],
-        "macro_f1": f1["macro"],
-        "ece": ece,
-    }
+    out = summary_metrics(y_true, probs, y_pred, ece)
     Path("reports").mkdir(parents=True, exist_ok=True)
     with open("reports/metrics.json", "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
