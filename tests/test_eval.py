@@ -72,17 +72,39 @@ def test_fixed_and_default_threshold_modes_ignore_validation(mode, fixed_values,
     assert y_pred.tolist() == expected
 
 
+def _overconfident_val():
+    """Logits +-4 (prob 0.98/0.02) whose sign is right for 4 of 5 records each.
+
+    Best temperature is finite, 4 / ln 4 ~ 2.89: it maps +-4 to probabilities 0.8 / 0.2.
+    """
+    logits_val = torch.tensor([[4.0]] * 5 + [[-4.0]] * 5)
+    y_val = torch.tensor([[1.0]] * 4 + [[0.0]] + [[0.0]] * 4 + [[1.0]])
+    return logits_val, y_val
+
+
 def test_temperature_fitted_on_validation_changes_test_probabilities():
-    # Overconfident validation logits: +-4 with labels right only half the time -> T > 1
-    logits_val = torch.tensor([[4.0], [4.0], [-4.0], [-4.0]])
-    y_val = torch.tensor([[1.0], [0.0], [1.0], [0.0]])
-    logits_test = _logit([[0.9]])
+    logits_val, y_val = _overconfident_val()
+    logits_test = torch.tensor([[4.0]])
 
     probs, _ = calibrate_and_threshold(
         logits_val, y_val, logits_test, calibration_method="temperature", threshold_mode="fixed"
     )
 
-    assert 0.5 < probs[0, 0] < 0.85
+    # Unscaled this would be sigmoid(4) ~ 0.98; calibrated it matches the validation accuracy
+    np.testing.assert_allclose(probs, [[0.8]], atol=0.01)
+
+
+def test_thresholds_are_fitted_on_temperature_calibrated_validation_probabilities():
+    # Calibrated validation (0.8 / 0.2) fits a threshold of 0.2-0.25; raw (0.98 / 0.02) fits 0.05.
+    logits_val, y_val = _overconfident_val()
+    logits_test = torch.tensor([[-6.0]])  # calibrated ~0.11: between the two thresholds
+
+    probs, y_pred = calibrate_and_threshold(
+        logits_val, y_val, logits_test, calibration_method="temperature", threshold_mode="optimal"
+    )
+
+    assert 0.05 < probs[0, 0] < 0.2
+    assert y_pred.tolist() == [[0]]
 
 
 def test_fixed_mode_with_empty_fixed_values_raises():
