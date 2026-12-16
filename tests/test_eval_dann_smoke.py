@@ -25,9 +25,9 @@ def _write_index(proc_dir, name, source, n_patients, rng, label_sets=(["A"], ["B
         for r, labels in enumerate(label_sets):
             npz = proc_dir / f"{source}_{p}_{r}.npz"
             np.savez(npz, signals=rng.standard_normal((256, 12)).astype(np.float32))
-            entries.append(
-                {"npz": str(npz), "labels": labels, "patient_id": str(p), "source": source}
-            )
+            # Relative to the launch dir, as preprocessing writes them
+            rel = f"{proc_dir.name}/{npz.name}"
+            entries.append({"npz": rel, "labels": labels, "patient_id": str(p), "source": source})
     (proc_dir / name).write_text(json.dumps(entries))
 
 
@@ -57,15 +57,19 @@ def _strict_json(path: Path) -> dict:
 
 
 def _run_eval(tmp_path: Path, proc_dir: Path, ckpt_dir: Path) -> Path:
+    """Launch from tmp_path with the repo's relative defaults: configs/, data path, npz paths."""
     run_dir = tmp_path / "run"
-    env = {**os.environ, "PROCESSED": str(proc_dir)}
+    (tmp_path / "configs").symlink_to(REPO_ROOT / "configs")
+    env = {**os.environ, "PROCESSED": proc_dir.name}
     cmd = [
         sys.executable, "-m", "ekgclf.eval_dann",
         f"trainer.checkpoint_dir={ckpt_dir}",
         "data.num_workers=0",
         f"hydra.run.dir={run_dir}",
     ]
-    proc = subprocess.run(cmd, check=False, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=120)
+    proc = subprocess.run(
+        cmd, check=False, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120
+    )
     assert proc.returncode == 0, proc.stderr[-4000:]
     return run_dir / "reports"
 
@@ -82,7 +86,7 @@ def test_eval_dann_writes_one_row_per_test_sample(tmp_path: Path):
     reports = _run_eval(tmp_path, proc_dir, ckpt_dir)
 
     data_cfg = DataConfig(**load_yaml(REPO_ROOT / "configs" / "data.yaml"))
-    index = load_index(proc_dir)
+    index = load_index(proc_dir)  # absolute here; the npz entries inside stay relative
     test_idx = split_index(index, data_cfg.split).test
     assert test_idx
 
@@ -95,7 +99,7 @@ def test_eval_dann_writes_one_row_per_test_sample(tmp_path: Path):
         assert row["domain"] == meta["source"]
         assert row["true_labels"] == ";".join(meta["labels"])
         assert row["pred_labels"] == "A;B"
-        assert all(float(row[f"conf_{lab}"]) > 0.99 for lab in ("A", "B"))
+        assert all(0.99 < float(row[f"conf_{lab}"]) <= 1.0 for lab in ("A", "B"))
 
     metrics = _strict_json(reports / "dann_metrics.json")
     assert metrics["n_test"] == len(test_idx)

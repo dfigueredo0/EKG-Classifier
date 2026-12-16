@@ -146,8 +146,9 @@ uv run python -m ekgclf.eval_dann
 ```
 
 Loads `best_dann.pt` from `trainer.checkpoint_dir` and scores the test split training held out
-(threshold 0.5). Writes `reports/dann_test_predictions.csv` (domain, true and predicted labels,
-per-label confidences) and `reports/dann_metrics.json` (macro AUROC, macro F1).
+(threshold 0.5). Writes `dann_test_predictions.csv` (domain, true and predicted labels,
+per-label confidences) and `dann_metrics.json` (macro AUROC, macro F1) to `reports/` inside the
+Hydra run directory: `outputs/<date>/<time>/reports/`, or wherever `hydra.run.dir=...` points.
 
 ---
 

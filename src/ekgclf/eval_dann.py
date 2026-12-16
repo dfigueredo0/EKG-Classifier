@@ -31,7 +31,7 @@ LOGGER = logging.getLogger("ekgclf.eval_dann")
 THRESHOLD = 0.5
 
 
-def _defined(x: float) -> float | None:
+def _nan_to_none(x: float) -> float | None:
     """NaN (no label had both classes in the test set) becomes JSON null."""
     return None if math.isnan(x) else x
 
@@ -59,7 +59,7 @@ def main(cfg: DictConfig):
 
     dl = DataLoader(
         EKGDomainDataset(test_meta, labels_map),
-        batch_size=getattr(getattr(cfg, "eval", None), "batch_size", 256),
+        batch_size=256,
         shuffle=False,
         num_workers=config_num_workers(cfg, default=0),
     )
@@ -91,11 +91,11 @@ def main(cfg: DictConfig):
     metrics = {
         "n_test": len(test_meta),
         "threshold": THRESHOLD,
-        "macro_auroc": _defined(auroc_per_label(y_true, probs)["macro"]),
-        "macro_f1": _defined(f1_per_label(y_true, y_pred)["macro"]),
+        "macro_auroc": _nan_to_none(auroc_per_label(y_true, probs)["macro"]),
+        "macro_f1": _nan_to_none(f1_per_label(y_true, y_pred)["macro"]),
     }
     (reports / "dann_metrics.json").write_text(json.dumps(metrics, indent=2))
-    LOGGER.info("DANN test metrics: %s", metrics)
+    LOGGER.info("DANN test metrics: %s (reports in %s)", metrics, reports)
 
 
 if __name__ == "__main__":
