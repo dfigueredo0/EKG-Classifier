@@ -15,7 +15,7 @@ review:
 hooks:
   sandbox:
     onSandboxReady:
-      - command: uv sync --frozen -q
+      - command: uv sync --frozen --active -q
         timeout: 600
 prompt: |
   You are working AFK on EKG-Classifier issue #{{ISSUE_NUMBER}}: {{ISSUE_TITLE}}
